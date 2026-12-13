@@ -212,11 +212,12 @@ export async function myPlaylists() {
 // Canciones de una playlist (en bruto, de 100 en 100; hasta 5000). Si /tracks no responde, prueba /items.
 export async function playlistItems(id, progress = () => {}) {
   const out = [];
-  let base = `/playlists/${encodeURIComponent(id)}/tracks`;
+  // Spotify cambió /tracks por /items (feb. 2026): se prueba la nueva y, si no existe, la antigua
+  let base = `/playlists/${encodeURIComponent(id)}/items`, old = false;
   for (let offset = 0; offset < 5000; offset += 100) {
     let d;
-    try { d = await call('GET', base, { params: { limit: 100, offset, fields: 'items(added_at,track(name,uri,type,is_local,artists(name),album(name))),next,total' } }); }
-    catch (e) { if (e.status === 404 && offset === 0 && base.endsWith('/tracks')) { base = `/playlists/${encodeURIComponent(id)}/items`; offset -= 100; continue; } throw e; }
+    try { d = await call('GET', base, { params: old ? { limit: 100, offset, fields: 'items(added_at,track(name,uri,type,is_local,artists(name),album(name))),next,total' } : { limit: 100, offset } }); }
+    catch (e) { if (!old && offset === 0 && (e.status === 404 || e.status === 403 || e.code === 'scope')) { base = `/playlists/${encodeURIComponent(id)}/tracks`; old = true; offset -= 100; continue; } throw e; }
     out.push(...(d.items || []));
     progress(out.length, d.total || out.length);
     if (!d.next) break;
@@ -237,7 +238,16 @@ export async function createPlaylist(name, description) {
 export async function dropPlaylist(id) { try { await call('DELETE', `/playlists/${encodeURIComponent(id)}/followers`); } catch (e) { /* si no se puede, queda vacía */ } }
 
 export async function addToPlaylist(id, uris) {
-  for (let i = 0; i < uris.length; i += 100) await call('POST', `/playlists/${encodeURIComponent(id)}/tracks`, { body: { uris: uris.slice(i, i + 100) } });
+  // Spotify cambió /tracks por /items (feb. 2026): la antigua da 403 en apps nuevas. Se usa la nueva y, si no existe, la antigua.
+  let path = `/playlists/${encodeURIComponent(id)}/items`;
+  for (let i = 0; i < uris.length; i += 100) {
+    const body = { uris: uris.slice(i, i + 100) };
+    try { await call('POST', path, { body }); }
+    catch (e) {
+      if (!path.endsWith('/items') || !(e.status === 404 || e.status === 403 || e.code === 'scope')) throw e;
+      path = `/playlists/${encodeURIComponent(id)}/tracks`; await call('POST', path, { body });
+    }
+  }
 }
 
 // URI de una canción buscándola por nombre y artista (null si no aparece)

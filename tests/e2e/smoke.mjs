@@ -115,9 +115,10 @@ await ctx.route('https://api.spotify.com/v1/**', r => {
     artists: [{ id: 'ART1', name: 'Artista Completo' }], images: [{ url: 'https://i.scdn.co/full-64', width: 64 }, { url: 'https://i.scdn.co/full-640', width: 640 }] });
   if (/\/v1\/artists\/ART1/.test(u)) return json(r, { id: 'ART1', name: 'Artista Completo', genres: ['indie pop', 'bedroom pop'] });
   if (r.request().method() === 'POST' && /\/me\/playlists/.test(u)) return json(r, { id: 'NEWPL', external_urls: { spotify: 'https://open.spotify.com/playlist/NEWPL' } });
-  if (r.request().method() === 'POST' && /\/playlists\/NEWPL\/tracks/.test(u)) { plAdded.push(...JSON.parse(r.request().postData()).uris); return json(r, { snapshot_id: 'x' }); }
+  if (r.request().method() === 'POST' && /\/playlists\/NEWPL\/tracks/.test(u)) return json(r, { error: { status: 403, message: 'Forbidden' } }, 403);      // la ruta antigua ya no funciona en apps nuevas
+  if (r.request().method() === 'POST' && /\/playlists\/NEWPL\/items/.test(u)) { plAdded.push(...JSON.parse(r.request().postData()).uris); return json(r, { snapshot_id: 'x' }); }
   if (/\/me\/playlists/.test(u)) return json(r, { items: [{ id: 'PL1', name: 'playlist 01', tracks: { total: 3 }, owner: { display_name: 'yo' } }], next: null });
-  if (/\/playlists\/PL1\/tracks/.test(u)) return json(r, { total: 3, next: null, items: [
+  if (/\/playlists\/PL1\/(tracks|items)/.test(u)) return json(r, { total: 3, next: null, items: [
     { added_at: '2023-05-10T10:00:00Z', track: { name: 'Canción Perdida A', uri: 'spotify:track:LOST1', artists: [{ name: 'Artista Perdido' }], album: { name: 'Disco Perdido' } } },
     { added_at: '2023-06-10T10:00:00Z', track: { name: 'Canción Perdida B', uri: 'spotify:track:LOST2', artists: [{ name: 'Artista Perdido' }], album: { name: 'Disco Perdido' } } },
     { added_at: '2023-06-11T10:00:00Z', track: { name: 'Otra', uri: 'spotify:track:LOST3', artists: [{ name: 'Artista Perdido' }], album: { name: 'Disco Perdido' } } }] });
