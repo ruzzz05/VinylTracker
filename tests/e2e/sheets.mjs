@@ -151,7 +151,7 @@ for (const device of ['iPhone 14', 'iPhone SE']) {
 
   // ---- Colección: disco aleatorio
   await page.click('[data-tab=coleccion]');
-  await page.waitForSelector('.wall .tile');
+  await page.waitForSelector('.sleeves .sleeverow');
   await page.click('text=Aleatorio');
   await page.waitForSelector('.sheet .panel');
   await assertCloseReachable(page, tag + 'disco aleatorio');
@@ -171,7 +171,7 @@ for (const device of ['iPhone 14', 'iPhone SE']) {
   await page.goto(BASE);
   await page.waitForSelector('#view .empty, #view .list, #view .wall', { timeout: 15000 });
   await page.click('[data-tab=coleccion]');
-  await page.waitForSelector('.wall .tile');
+  await page.waitForSelector('.sleeves .sleeverow');
   await page.click('text=Aleatorio');
   await page.waitForSelector('.sheet .panel');
   await page.click('.sheet-x');
@@ -202,7 +202,7 @@ for (const device of ['iPhone 14', 'iPhone SE']) {
   await pg.route('https://ruzzz05.github.io/mi-app/**', r => r.fulfill({ status: 200, contentType: 'text/csv', headers: { 'access-control-allow-origin': '*' }, body: CSV }));
   await pg.goto(BASE);
   await pg.click('[data-tab=coleccion]');
-  await pg.waitForSelector('.wall .tile');
+  await pg.waitForSelector('.sleeves .sleeverow');
   await pg.click('text=Aleatorio');
   await pg.waitForSelector('.sheet .panel');
   const dur = await pg.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.sheet .panel')).animationDuration));

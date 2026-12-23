@@ -55,19 +55,45 @@ const dateBlock = d => {
     h('small', null, t.toLocaleDateString('es-ES', { weekday: 'short' }).replace('.', '')));
 };
 
-function eventRow(e) {
-  const where = [e.venue, e.city].filter(Boolean).join(' · ');
-  const body = [h('b', null, e.artist), h('span', null, e.title !== e.artist ? e.title : where), e.title !== e.artist && where ? h('span', null, where) : null,
-    h('div', { class: 'chips tight' },
-      e.time ? h('span', { class: 'chip' }, e.time) : null,
-      e.country ? h('span', { class: 'chip' }, e.country) : null,
-      e.status === 'postponed' ? h('span', { class: 'chip warn' }, 'Aplazado') : null,
-      e.status === 'offsale' ? h('span', { class: 'chip warn' }, 'Entradas agotadas') : null,
-      [...(e.also || []), ...(e.others || [])].slice(0, 3).map(n => h('span', { class: 'chip' }, '+ ' + n)))];
-  const link = safeUrl(e.url);
-  return h('li', null, link !== '#'
-    ? h('a', { class: 'row crow', href: link, target: '_blank', rel: 'noopener' }, dateBlock(e.date), h('div', { class: 't' }, body), h('div', { class: 'm' }, h('b', null, 'Entradas'), '↗'))
-    : h('div', { class: 'row crow static' }, dateBlock(e.date), h('div', { class: 't' }, body)));
+const evKey = e => e.url || (e.artist + '|' + e.date);
+const readGoing = () => { try { const v = JSON.parse(prefs.get('conc.going', '[]')); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+const MESC = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+// Fila de agenda: fecha, quién y dónde, «Voy» y enlace a las entradas
+function eventRow(e, hl, onGo) {
+  const t = new Date(e.date + 'T12:00:00');
+  const where = [e.venue, e.city].filter(Boolean).join(', ');
+  const link = safeUrl(e.url), going = readGoing().includes(evKey(e));
+  const warn = e.status === 'postponed' ? 'Aplazado' : e.status === 'offsale' ? 'Entradas agotadas' : '';
+  const extra = [...(e.also || []), ...(e.others || [])].slice(0, 3);
+  return h('li', null, h('div', { class: 'ag crow' + (hl ? ' hl' : '') },
+    h('div', { class: 'd' }, String(t.getDate()), h('br'), MESC[t.getMonth()]),
+    h('div', { class: 'i' }, h('b', null, e.artist),
+      h('small', null, [e.title !== e.artist ? e.title : '', where, e.time].filter(Boolean).join(' · ') + (warn ? ' · ' + warn : '')),
+      extra.length ? h('small', null, '+ ' + extra.join(', ')) : null,
+      link !== '#' ? h('a', { class: 'tix', href: link, target: '_blank', rel: 'noopener' }, 'Entradas ↗') : null),
+    h('button', { class: 'go' + (going ? ' on' : ''), type: 'button', 'aria-pressed': String(going),
+      onclick: () => { const cur = readGoing(); prefs.set('conc.going', JSON.stringify(going ? cur.filter(k => k !== evKey(e)) : [...cur, evKey(e)])); onGo(); } }, going ? 'Voy ✓' : 'Voy')));
+}
+
+// Calendario del mes con un punto en los días con concierto; tocar un día filtra la agenda
+let calY = 0, calM = 0, selDay = null;
+function calendar(evs, repaint) {
+  if (!calY) { const f = evs[0] ? new Date(evs[0].date + 'T12:00:00') : new Date(); calY = f.getFullYear(); calM = f.getMonth(); }
+  const first = (new Date(calY, calM, 1).getDay() + 6) % 7, days = new Date(calY, calM + 1, 0).getDate();
+  const has = new Set(evs.filter(e => e.date.startsWith(`${calY}-${String(calM + 1).padStart(2, '0')}-`)).map(e => e.date));
+  const cells = [];
+  for (let i = 0; i < first; i++) cells.push(h('span'));
+  for (let d = 1; d <= days; d++) {
+    const key = `${calY}-${String(calM + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    cells.push(h('button', { type: 'button', class: (has.has(key) ? 'ev ' : '') + (selDay === key ? 'sel' : ''), 'aria-label': `${d}`, onclick: () => { selDay = selDay === key ? null : key; repaint(); } }, String(d)));
+  }
+  const shift = n => () => { calM += n; if (calM < 0) { calM = 11; calY--; } if (calM > 11) { calM = 0; calY++; } selDay = null; repaint(); };
+  const name = new Date(calY, calM, 1).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+  return h('div', { class: 'calwrap' },
+    h('div', { class: 'calhead' }, h('b', null, name[0].toUpperCase() + name.slice(1)),
+      h('span', null, h('button', { class: 'iconbtn sm', type: 'button', 'aria-label': 'Mes anterior', onclick: shift(-1) }, '‹'), h('button', { class: 'iconbtn sm', type: 'button', 'aria-label': 'Mes siguiente', onclick: shift(1) }, '›'))),
+    h('div', { class: 'cal' }, ...'LMXJVSD'.split('').map(x => h('div', { class: 'h' }, x)), ...cells));
 }
 
 export function concertsView({ state, onSettings }) {
@@ -84,8 +110,8 @@ export function concertsView({ state, onSettings }) {
       h('div', { class: 'btns', style: 'justify-content:center' }, h('button', { class: 'btn', onclick: onSettings }, 'Ir a Ajustes'))));
     return root;
   }
-  const info = h('p', { class: 'muted', role: 'status' }, 'Cargando conciertos…'), list = h('div'), none = h('details', { class: 'dt' });
-  root.append(info, list, none);
+  const info = h('p', { class: 'muted', role: 'status' }, 'Cargando conciertos…'), calHost = h('div'), list = h('div'), none = h('details', { class: 'dt' });
+  root.append(info, calHost, list, none);
 
   load().then(async L => {
     if (!L || !(L.data.events || []).length) {
@@ -104,6 +130,7 @@ export function concertsView({ state, onSettings }) {
     const saved = prefs.get('conc.country', 'ES');
     sel.value = saved === '' || countries.includes(saved) ? saved : (countries[0] || '');
     root.insertBefore(h('div', { class: 'filters' }, sel), info);
+    selDay = null;
     const per = names.map(n => ({ n, ev: K.eventsFor(L.idx, n) }));
     const all = K.mergeEvents(per.map(p => p.ev));
     const today = new Date().toISOString().slice(0, 10);
@@ -111,7 +138,12 @@ export function concertsView({ state, onSettings }) {
       const cc = sel.value, evs = K.filterCountry(all, cc).filter(e => e.date >= today);
       const where = cc ? ' en ' + (K.COUNTRY_NAMES[cc] || cc) : '';
       info.textContent = evs.length ? `${evs.length} concierto${evs.length === 1 ? '' : 's'}${where}.` : '';
-      list.replaceChildren(...K.groupByMonth(evs).map(([k, items]) => h('section', null, h('h2', { class: 'month' }, K.monthLabel(k)), h('ul', { class: 'list' }, items.map(eventRow)))));
+      calHost.replaceChildren(evs.length ? calendar(evs, paint) : '');
+      const shownEv = selDay ? evs.filter(e => e.date === selDay) : evs;
+      if (selDay) list.replaceChildren(h('button', { class: 'chip', type: 'button', onclick: () => { selDay = null; paint(); } }, '✕ Ver todos'));
+      else list.replaceChildren();
+      if (selDay && !shownEv.length) list.append(h('div', { class: 'empty' }, 'Ese día no hay conciertos.'));
+      list.append(...K.groupByMonth(shownEv).map(([k, items]) => h('section', null, h('h2', { class: 'month' }, K.monthLabel(k)), h('ul', { class: 'agenda' }, items.map(e => eventRow(e, selDay === e.date, paint))))));
       if (!evs.length) list.append(h('div', { class: 'empty' }, h('p', null, `Ninguno de tus artistas tiene conciertos anunciados${where}.`),
         h('p', { class: 'muted' }, cc ? 'Prueba con «Todos los países».' : 'La fuente solo cubre sus propios eventos.')));
       const without = per.filter(p => !K.filterCountry(p.ev, cc).some(e => e.date >= today)).map(p => p.n);

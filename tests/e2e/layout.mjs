@@ -22,7 +22,7 @@ async function open({ standalone }) {
   page.setDefaultTimeout(15000);
   await page.goto(BASE);
   await page.$eval('[data-tab=coleccion]', e => e.click());
-  await page.waitForSelector('.wall .tile');
+  await page.waitForSelector('.sleeves .sleeverow');
   return { ctx, page };
 }
 const bar = page => page.$eval('.tabs', e => { const r = e.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; });

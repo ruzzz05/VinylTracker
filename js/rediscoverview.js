@@ -22,7 +22,11 @@ const monthLabel = k => { const [y, m] = k.split('-').map(Number); return new Da
 const selectedTracks = () => Object.values(plists).flatMap(p => p.tracks);
 
 const keyOf = r => r.artist + '|' + r.name;
-let off = new Set();                      // lo que se ha desmarcado (no entra en la playlist); se limpia al cambiar de vista
+let picked = new Set();                   // lo que se ha elegido para la playlist (entra solo lo que añades); se limpia al cambiar de vista
+let cur = 0;                              // disco del carrusel que se está viendo
+const hueOf = n => [...n].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+const gradOf = n => `linear-gradient(135deg,hsl(${hueOf(n)},58%,46%),hsl(${(hueOf(n) + 40) % 360},62%,30%))`;
+const since = n => (n < 12 ? `${n} ${n === 1 ? 'mes' : 'meses'}` : `${Math.floor(n / 12)} ${Math.floor(n / 12) === 1 ? 'año' : 'años'}`) + ' sin sonar';
 
 export function rediscoverView(ctx) {
   const st = ctx.state;
@@ -30,7 +34,7 @@ export function rediscoverView(ctx) {
   const months = Number(prefs.get('rd.months', '6')), kind = prefs.get('rd.kind', 'artists');
   const excluded = readExcluded();
   const redo = () => ctx.render();
-  const change = (k, v) => { prefs.set(k, v); off = new Set(); redo(); };
+  const change = (k, v) => { prefs.set(k, v); picked = new Set(); cur = 0; redo(); };
 
   root.append(h('div', { class: 'seg', role: 'group', 'aria-label': 'Sin escuchar desde hace' }, MONTHS.map(([m, l]) =>
     h('button', { 'aria-pressed': String(months === m), onclick: () => change('rd.months', String(m)) }, l))));
@@ -42,33 +46,49 @@ export function rediscoverView(ctx) {
       h('p', { class: 'muted' }, 'Importa tu historial en Ajustes o elige una playlist.')), sourceLink(ctx, redo));
     return root;
   }
+  cur = Math.min(cur, Math.max(0, list.length - 1));
+  const chosen = () => list.filter(r => picked.has(keyOf(r)));
+  const songsOf = r => (kind === 'tracks' ? [r.name] : R.playlistTracks(st.effStats, [r], { kind, plist, maxTracks: 3 }).map(t => t.name));
+  const countSongs = () => chosen().reduce((n, r) => n + songsOf(r).length, 0);
 
-  const chosen = list.filter(r => !off.has(keyOf(r)));
-  const count = h('span', { id: 'rd-count' }, String(chosen.length));
   root.append(h('div', { class: 'kind' },
     h('button', { 'aria-pressed': String(kind === 'artists'), onclick: () => change('rd.kind', 'artists') }, 'Artistas'),
-    h('button', { 'aria-pressed': String(kind === 'tracks'), onclick: () => change('rd.kind', 'tracks') }, 'Canciones')));
-  const createBtn = h('button', { class: 'btn wide', id: 'rd-create', type: 'button', disabled: chosen.length ? null : true,
-    onclick: () => createPlaylistFlow(ctx, st.effStats, list.filter(r => !off.has(keyOf(r))), kind, plist) }, '▶ Crear playlist · ', count);
-  if (list.length) root.append(createBtn);
+    h('button', { 'aria-pressed': String(kind === 'tracks'), onclick: () => change('rd.kind', 'tracks') }, 'Canciones'),
+    h('span', { class: 'muted', id: 'rd-total' }, `${list.length} olvidados`)));
 
-  if (!list.length) root.append(h('div', { class: 'empty' }, 'Nada por aquí. Prueba con menos meses.'));
+  const fab = h('div', { class: 'fab' }, h('button', { class: 'btn', id: 'rd-create', type: 'button',
+    onclick: () => createPlaylistFlow(ctx, st.effStats, chosen(), kind, plist) }, 'Crear playlist · ', h('span', { id: 'rd-count' }, '0'), ' temas'));
+  const syncFab = () => { const n = countSongs(); fab.querySelector('#rd-count').textContent = String(n); fab.hidden = !n; };
+
+  if (!list.length) { root.append(h('div', { class: 'empty' }, 'Nada por aquí. Prueba con menos meses.')); }
   else {
-    const known = ctx.known();
-    const sync = () => { const n = list.length - off.size; count.textContent = String(n); createBtn.disabled = !n; };
-    root.append(h('ul', { class: 'list' }, list.map(r => {
-      const row = h('div', { class: 'row static frow', role: 'checkbox', tabindex: '0', 'aria-checked': String(!off.has(keyOf(r))) },
-        h('span', { class: 'tick', 'aria-hidden': 'true' }),
-        kind === 'artists' ? artistAvatar(r.artist) : trackCover({ artist: r.artist, name: r.name, album: r.album }, known),
-        h('div', { class: 't' }, h('b', null, r.name), h('span', null, (kind === 'tracks' ? r.artist + ' · ' : '') + `Última vez ${monthLabel(r.last)}`)),
-        h('button', { class: 'no', type: 'button', 'aria-label': `No me interesa ${r.artist}`, title: 'No me interesa este artista',
-          onclick: e => { e.stopPropagation(); writeExcluded([...excluded, r.artist]); ctx.toast(`Ocultado: ${r.artist}`); redo(); } }, 'No'));
-      const toggle = () => { const k = keyOf(r); if (off.has(k)) off.delete(k); else off.add(k); row.setAttribute('aria-checked', String(!off.has(k))); sync(); };
-      row.addEventListener('click', toggle);
-      row.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(); } });
-      return h('li', null, row);
-    })));
+    const slides = list.map((r, i) => h('div', { class: 'slide' + (i === cur ? ' cur' : ''), 'data-i': String(i) },
+      h('div', { class: 'vdisc' }, h('div', { class: 'lab', style: `background:${gradOf(r.name)}` }, (r.name || '?')[0].toUpperCase()))));
+    const car = h('div', { class: 'car', id: 'rd-car' }, ...slides);
+    const info = h('div', { class: 'rdinfo', id: 'rd-info' });
+    const dots = h('div', { class: 'dots' });
+    const paintInfo = () => {
+      const r = list[cur]; if (!r) return;
+      const on = picked.has(keyOf(r)), songs = songsOf(r);
+      dots.replaceChildren(...list.slice(0, 12).map((_, i) => h('i', { class: i === cur ? 'on' : '' })));
+      slides.forEach((el, i) => el.classList.toggle('cur', i === cur));
+      info.replaceChildren(
+        h('div', { class: 'nm' }, r.name),
+        h('div', { class: 'muted' }, [kind === 'tracks' ? r.artist : '', since(r.ago), r.plays ? `${r.plays} escuchas` : ''].filter(Boolean).join(' · ')),
+        h('div', { class: 'tops' }, songs.slice(0, 3).map(t => h('span', { class: 'chip' }, t))),
+        h('div', { class: 'acts' },
+          h('button', { class: 'btn', id: 'rd-add', type: 'button', 'aria-pressed': String(on), onclick: () => { const k = keyOf(r); if (picked.has(k)) picked.delete(k); else picked.add(k); paintInfo(); syncFab(); } },
+            on ? '✓ Añadido' : `▶ Añadir ${songs.length} ${songs.length === 1 ? 'tema' : 'temas'}`),
+          h('button', { class: 'btn sec no', id: 'rd-no', type: 'button', 'aria-label': `No me interesa ${r.artist}`,
+            onclick: () => { writeExcluded([...excluded, r.artist]); ctx.toast(`Ocultado: ${r.artist}`); redo(); } }, 'No')));
+    };
+    let t;
+    car.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(() => { const i = Math.round(car.scrollLeft / (car.clientWidth || 1)); if (i !== cur && list[i]) { cur = i; paintInfo(); } }, 80); });
+    root.append(car, dots, info);
+    paintInfo();
+    requestAnimationFrame(() => { car.scrollLeft = cur * car.clientWidth; });
   }
+  root.append(fab); syncFab();
   if (excluded.length) {
     root.append(h('details', { class: 'dt' }, h('summary', null, `Artistas ocultos (${excluded.length})`),
       h('div', { class: 'chips' }, excluded.map(n => h('button', { class: 'chip', type: 'button', title: 'Volver a incluir', onclick: () => { writeExcluded(excluded.filter(x => x !== n)); redo(); } }, n + ' ×')))));

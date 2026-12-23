@@ -21,7 +21,7 @@ import { concertsView } from './concertsview.js';
 import { trackCover, albumCover, knownCovers } from './covers.js';
 import * as imgcache from './imgcache.js';
 
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 // iOS (app instalada): al abrirla, el alto del documento a veces sale ~59 px más corto que la pantalla
 // (el de la barra de estado) y la barra inferior se queda flotando con un hueco debajo.
 // Se usa el alto real de la pantalla para el fondo; el menú se mantiene dentro de la ventana visible. En el navegador normal no se toca nada.
@@ -287,6 +287,15 @@ function swipeToHide(li, onHide) {
   return li;
 }
 
+// «Mejor oferta de hoy»: el primer disco sugerido con stock, con su precio más bajo
+function heroCard(r) {
+  const o = C.bestOffer(r.offers);
+  return h('div', { class: 'hero', id: 'hero' }, h('div', { class: 'k' }, 'MEJOR OFERTA DE HOY'),
+    h('button', { class: 'hrow', type: 'button', onclick: () => openSheet(r) }, coverEl(r),
+      h('div', { class: 't' }, h('b', null, r.name), h('span', null, r.artist), h('em', null, C.money(o.price)))),
+    h('a', { class: 'btn', href: safeUrl(o.url), target: '_blank', rel: 'noopener' }, 'Ver en ' + o.store));
+}
+
 function albumRow(r, i) {
   return h('li', null, h('button', { class: 'row', onclick: () => openSheet(r) },
     h('div', { class: 'n' }, i + 1), coverEl(r),
@@ -363,6 +372,21 @@ function startLive() {
 }
 
 // ---------- Colección (como la app Vinilos de mi-app) ----------
+// Funda con el vinilo asomando; el color del disco sale del título (mientras no haya dato real de la edición)
+const VCOLORS = ['#e2552d', '#6b5bd6', '#a44bb8', '#2db37a', '#c2243d', '#e0b43a', '#14141a', '#2f8fd8'];
+const vinylColor = a => VCOLORS[[...(a.name || '')].reduce((x, c) => (x * 31 + c.charCodeAt(0)) % 997, 7) % VCOLORS.length];
+function sleeveRow(a) {
+  const letter = (a.name || a.artist || '?').trim().charAt(0).toUpperCase();
+  const ph = () => h('div', { class: 'ph' }, letter);
+  const media = a.image ? imgcache.cachedImg(a.image, { onFail: img => img.replaceWith(ph()) }) : ph();
+  const link = safeUrl(a.url);
+  const meta = [a.year, (a.tags && a.tags[0]) ? String(a.tags[0]).toUpperCase() : ''].filter(Boolean).join(' · ');
+  const kids = [h('div', { class: 'sleeve' }, h('div', { class: 'vd', style: `background:radial-gradient(circle,#eee 0 12%,${vinylColor(a)} 13% 100%)` }), h('div', { class: 'sl' }, media)),
+    h('div', { class: 't' }, h('b', null, a.name), h('span', null, a.artist), meta ? h('small', null, meta) : null)];
+  return link !== '#' && !a.manual
+    ? h('a', { class: 'row sleeverow', href: link, target: '_blank', rel: 'noopener' }, ...kids)
+    : h('button', { class: 'row sleeverow', type: 'button', onclick: () => openSheet({ ...a, key: C.albumKey(a.artist, a.name), owned: true, offers: [] }) }, ...kids);
+}
 function tileEl(a) {
   const letter = (a.name || a.artist || '?').trim().charAt(0).toUpperCase();
   const ph = () => h('div', { class: 'ph' }, letter);
@@ -413,7 +437,7 @@ function vCollection() {
   const wall = h('div'), counter = h('div', { class: 'counter' });
   const paint = () => {
     const items = C.filterWall(state.collection, state.search, state.tag);
-    wall.replaceChildren(items.length ? h('div', { class: 'wall' }, items.map(tileEl)) : h('p', { class: 'empty' }, 'No hay coincidencias.'));
+    wall.replaceChildren(items.length ? h('div', { class: 'sleeves' }, items.map(sleeveRow)) : h('p', { class: 'empty' }, 'No hay coincidencias.'));
     counter.textContent = `${state.collection.length} vinilos en la colección`;
   };
   q.addEventListener('input', () => { state.search = q.value; paint(); });
@@ -555,7 +579,9 @@ function vBuy() {
         pp.error ? pp.error : pp.running ? `Consultando precios en Discogs… ${pp.done}/${pp.total}` : discogs.hasToken() ? 'Tienda y Discogs (copia más barata).' : 'Solo precios de tienda. Para los de Discogs, añade tu token en Ajustes.'));
     }
     const vp = state.vinylProgress;
-    const shown = list.slice(0, state.buyShown);
+    const heroR = state.filter === 'todos' ? list.find(r => r.offers.some(o => o.available && o.price != null)) : null;
+    if (heroR) root.append(heroCard(heroR));
+    const shown = list.filter(r => r !== heroR).slice(0, state.buyShown);
     root.append(shown.length ? h('ul', { class: 'list' }, shown.map((r, i) => swipeToHide(albumRow({ ...r, wished: wanted.has(r.key) }, i), () => { const o = readHidden(); o[r.key] = [r.artist, r.name]; writeHidden(o); renderQuiet(); })))
       : vp.running || (canCheck && unknown.length && !vp.error) ? skeletonList(4) : h('div', { class: 'empty' }, vp.error ? '' : 'Nada con este filtro.'));
     if (list.length > shown.length) root.append(h('button', { class: 'btn sec wide', type: 'button', onclick: () => { state.buyShown += 40; render(); } }, `Ver más (${list.length - shown.length})`));
@@ -805,8 +831,23 @@ function refreshCloudCard() { const c = $('#cloud-card'); if (c) c.replaceWith(c
 
 function field(label, input) { return h('div', null, h('label', null, label), input); }
 
+function setupCard() {
+  const hasHist = Object.keys(state.effHistory).length > 0 || !!state.effStats;
+  const steps = [['Vincular Spotify', 'Para saber qué escuchas', spotify.isConnected(), 'Spotify'], ['Cargar historial', 'Más datos, mejores sugerencias', hasHist, 'Historial de Spotify'],
+    ['Vincular Discogs', 'Precios y solo discos en vinilo', discogs.hasToken(), 'Discogs'], ['Entrar en mi-app', 'Tu colección', fb.isLoggedIn(), 'Cuenta de mi-app']];
+  const done = steps.filter(x => x[2]).length, now = steps.findIndex(x => !x[2]);
+  const goTo = txt => () => { const el = [...document.querySelectorAll('#view h3')].find(x => x.textContent.startsWith(txt)); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  return h('div', { class: 'setup', id: 'setup' },
+    h('div', { class: 'sprog' }, h('b', null, `${done} de ${steps.length}`), h('span', { class: 'muted' }, `${done * 25} %`)),
+    h('div', { class: 'bar' }, h('i', { style: `width:${done * 25}%` })),
+    steps.map((x, i) => h('div', { class: 'step' + (x[2] ? ' ok' : i === now ? ' cur' : '') },
+      h('div', { class: 'n' }, x[2] ? '✓' : String(i + 1)), h('div', { class: 't' }, h('b', null, x[0]), h('small', null, x[1])),
+      i === now ? h('button', { class: 'chip on', type: 'button', onclick: goTo(x[3]) }, 'Ir') : null)));
+}
+
 function vSettings() {
   const root = h('div');
+  root.append(setupCard());
 
   // Cuenta de mi-app
   const u = h('input', { type: 'text', autocomplete: 'username', autocapitalize: 'none', placeholder: 'usuario', value: fb.user() || '' });
