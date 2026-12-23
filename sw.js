@@ -1,5 +1,5 @@
 // Service worker: la app abre sin conexión. Cambia VERSION al modificar archivos para forzar la actualización.
-const VERSION = 'v2.1.3';
+const VERSION = 'v2.1.4';
 const CACHE = `vinyltracker-${VERSION}`;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'favicon.svg', 'css/app.css',
