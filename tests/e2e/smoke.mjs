@@ -282,7 +282,7 @@ await page.click('.seg button:has-text("Sugeridos")');
 const CONC = path.join(ROOT, '_site/data/concerts.json');
 const ce = (id, date, cc, city, acts) => [id, acts[0] + ' en directo', date, '21:00', 'ok', 'Sala X', city, cc, 'https://tm.example/' + id, acts];
 await page.click('[data-tab=conciertos]');
-await page.waitForSelector('text=Todavía no hay datos de conciertos');
+await page.waitForSelector('text=Sin datos automáticos');
 writeFileSync(CONC, JSON.stringify({ generated: new Date().toISOString(), countries: ['ES', 'PT'], events: [
   ce('e2', '2027-04-02', 'PT', 'Lisboa', ['Nirvana']), ce('e1', '2027-03-12', 'ES', 'Madrid', ['Nirvana', 'Foo Fighters']), ce('e0', '2027-03-01', 'ES', 'Bilbao', ['Nirvana Tribute']) ] }));
 await page.click('text=Volver a mirar');

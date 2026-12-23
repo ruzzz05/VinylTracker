@@ -120,8 +120,12 @@ export function concertsView({ state, onSettings }) {
     }
     if (!L) {
       info.textContent = '';
-      list.replaceChildren(h('div', { class: 'card' }, h('h3', null, 'Todavía no hay datos de conciertos'),
-        h('p', { class: 'muted' }, 'No he podido consultar Bandsintown y falta la clave de Ticketmaster (secreto TICKETMASTER_KEY del repositorio).'),
+      // Sin datos automáticos: enlace directo a las páginas de conciertos de cada artista
+      list.replaceChildren(h('div', { class: 'card' }, h('h3', null, 'Sin datos automáticos'),
+        h('p', { class: 'muted' }, 'Abre la página de cada artista:'),
+        h('ul', { class: 'agenda' }, names.slice(0, 15).map(n => h('li', null, h('div', { class: 'ag' }, h('div', { class: 'i' }, h('b', null, n)),
+          h('a', { class: 'go', href: 'https://www.bandsintown.com/artist-search?query=' + encodeURIComponent(n), target: '_blank', rel: 'noopener' }, 'Bandsintown'),
+          h('a', { class: 'go', href: 'https://www.songkick.com/search?query=' + encodeURIComponent(n) + '&type=artists', target: '_blank', rel: 'noopener' }, 'Songkick'))))),
         h('button', { class: 'btn sec', onclick: () => { resetConcerts(); rerender(); } }, 'Volver a mirar')));
       return;
     }
@@ -151,8 +155,6 @@ export function concertsView({ state, onSettings }) {
     };
     sel.addEventListener('change', () => { prefs.set('conc.country', sel.value); paint(); });
     paint();
-    const gen = L.data.generated ? new Date(L.data.generated).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : '';
-    none.after(h('p', { class: 'muted' }, `${L.data.source || 'Ticketmaster'}${gen ? ', ' + gen : ''}.`));
   });
   return root;
 }

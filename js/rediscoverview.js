@@ -55,7 +55,7 @@ export function rediscoverView(ctx) {
 
   if (!st.effStats && !plist.length) {
     root.append(h('div', { class: 'empty' }, h('p', null, 'Esto necesita tu historial de Spotify o una playlist.'),
-      h('p', { class: 'muted' }, 'Importa tu historial en Ajustes o elige una playlist.')), sourceLink(ctx, redo));
+      h('p', { class: 'muted' }, 'Importa tu historial en Ajustes o elige una playlist.')), h('div', { class: 'srcrow' }, sourceLink(ctx, redo)));
     return root;
   }
   cur = Math.min(cur, Math.max(0, list.length - 1));
@@ -66,7 +66,7 @@ export function rediscoverView(ctx) {
   root.append(h('div', { class: 'kind' },
     h('button', { 'aria-pressed': String(kind === 'artists'), onclick: () => change('rd.kind', 'artists') }, 'Artistas'),
     h('button', { 'aria-pressed': String(kind === 'tracks'), onclick: () => change('rd.kind', 'tracks') }, 'Canciones'),
-    h('span', { class: 'muted', id: 'rd-total' }, `${list.length} olvidados`)));
+    h('span', { class: 'muted', id: 'rd-total' }, `${list.length} olvidados`)), h('div', { class: 'srcrow' }, sourceLink(ctx, redo)));
 
   const fab = h('div', { class: 'fab' }, h('button', { class: 'btn', id: 'rd-create', type: 'button',
     onclick: () => createPlaylistFlow(ctx, st.effStats, chosen(), kind, plist) }, 'Crear playlist · ', h('span', { id: 'rd-count' }, '0'), ' temas'));
@@ -105,16 +105,15 @@ export function rediscoverView(ctx) {
     root.append(h('details', { class: 'dt' }, h('summary', null, `Artistas ocultos (${excluded.length})`),
       h('div', { class: 'chips' }, excluded.map(n => h('button', { class: 'chip', type: 'button', title: 'Volver a incluir', onclick: () => { writeExcluded(excluded.filter(x => x !== n)); redo(); } }, n + ' ×')))));
   }
-  root.append(sourceLink(ctx, redo));
   return root;
 }
 
 // ---------- playlists como fuente ----------
 function sourceLink(ctx, redo) {
   const ids = Object.keys(plists);
-  if (!spotify.isConnected()) return h('p', { class: 'muted foot' }, 'Conecta Spotify en Ajustes para crear playlists.');
-  return h('div', { class: 'foot' }, h('button', { class: 'linkbtn', type: 'button', onclick: () => pickPlaylists(ctx, redo) },
-    ids.length ? `Usando ${ids.length} playlist${ids.length === 1 ? '' : 's'} · cambiar` : 'Usar también mis playlists'));
+  if (!spotify.isConnected()) return null;
+  return h('button', { class: 'linkbtn', type: 'button', onclick: () => pickPlaylists(ctx, redo) },
+    ids.length ? `Usando ${ids.length} playlist${ids.length === 1 ? '' : 's'}` : 'Usar también mis playlists');
 }
 
 async function pickPlaylists(ctx, redo) {

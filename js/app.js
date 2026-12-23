@@ -21,7 +21,7 @@ import { concertsView } from './concertsview.js';
 import { trackCover, albumCover, knownCovers } from './covers.js';
 import * as imgcache from './imgcache.js';
 
-const VERSION = '2.1.1';
+const VERSION = '2.1.2';
 // iOS (app instalada): al abrirla, el alto del documento a veces sale ~59 px más corto que la pantalla
 // (el de la barra de estado) y la barra inferior se queda flotando con un hueco debajo.
 // Se usa el alto real de la pantalla para el fondo; el menú se mantiene dentro de la ventana visible. En el navegador normal no se toca nada.
@@ -584,7 +584,6 @@ function vBuy() {
       : vp.running || (canCheck && unknown.length && !vp.error) ? skeletonList(4) : h('div', { class: 'empty' }, vp.error ? '' : 'Nada con este filtro.'));
     if (list.length > shown.length) root.append(h('button', { class: 'btn sec wide', type: 'button', onclick: () => { state.buyShown += 40; render(); } }, `Ver más (${list.length - shown.length})`));
     if (canCheck && (vp.running || vp.error)) root.append(h('p', { class: 'muted' + (vp.error ? ' bad' : ''), role: 'status' }, vp.error || `Comprobando en Discogs cuáles existen en vinilo… ${vp.done}`));
-    if (!canCheck) root.append(h('p', { class: 'muted' }, 'Añade tu token de Discogs en Ajustes para ver solo los discos que existen en vinilo.'));
     const hb = hiddenBox(); if (hb) root.append(hb);
     return root;
   };
