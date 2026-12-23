@@ -21,7 +21,7 @@ import { concertsView } from './concertsview.js';
 import { trackCover, albumCover, knownCovers } from './covers.js';
 import * as imgcache from './imgcache.js';
 
-const VERSION = '2.1.0';
+const VERSION = '2.1.1';
 // iOS (app instalada): al abrirla, el alto del documento a veces sale ~59 px más corto que la pantalla
 // (el de la barra de estado) y la barra inferior se queda flotando con un hueco debajo.
 // Se usa el alto real de la pantalla para el fondo; el menú se mantiene dentro de la ventana visible. En el navegador normal no se toca nada.
@@ -372,16 +372,14 @@ function startLive() {
 }
 
 // ---------- Colección (como la app Vinilos de mi-app) ----------
-// Funda con el vinilo asomando; el color del disco sale del título (mientras no haya dato real de la edición)
-const VCOLORS = ['#e2552d', '#6b5bd6', '#a44bb8', '#2db37a', '#c2243d', '#e0b43a', '#14141a', '#2f8fd8'];
-const vinylColor = a => VCOLORS[[...(a.name || '')].reduce((x, c) => (x * 31 + c.charCodeAt(0)) % 997, 7) % VCOLORS.length];
+// Funda con el vinilo (negro) asomando
 function sleeveRow(a) {
   const letter = (a.name || a.artist || '?').trim().charAt(0).toUpperCase();
   const ph = () => h('div', { class: 'ph' }, letter);
   const media = a.image ? imgcache.cachedImg(a.image, { onFail: img => img.replaceWith(ph()) }) : ph();
   const link = safeUrl(a.url);
   const meta = [a.year, (a.tags && a.tags[0]) ? String(a.tags[0]).toUpperCase() : ''].filter(Boolean).join(' · ');
-  const kids = [h('div', { class: 'sleeve' }, h('div', { class: 'vd', style: `background:radial-gradient(circle,#eee 0 12%,${vinylColor(a)} 13% 100%)` }), h('div', { class: 'sl' }, media)),
+  const kids = [h('div', { class: 'sleeve' }, h('div', { class: 'vd', style: 'background:radial-gradient(circle,#888 0 9%,#14141a 10% 30%,#262630 31% 33%,#14141a 34% 100%)' }), h('div', { class: 'sl' }, media)),
     h('div', { class: 't' }, h('b', null, a.name), h('span', null, a.artist), meta ? h('small', null, meta) : null)];
   return link !== '#' && !a.manual
     ? h('a', { class: 'row sleeverow', href: link, target: '_blank', rel: 'noopener' }, ...kids)

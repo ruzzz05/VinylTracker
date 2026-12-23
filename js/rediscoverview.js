@@ -1,11 +1,12 @@
 // Pantalla «Recordar»: artistas y canciones que escuchaste mucho y hace tiempo que no suenan,
 // con lista de artistas excluidos, playlists de Spotify como fuente extra y botón para crear una playlist con ellos.
-import { h } from './dom.js';
+import { h, safeImg } from './dom.js';
+import { cachedImg } from './imgcache.js';
 import * as R from './rediscover.js';
 import * as spotify from './spotify.js';
 import * as store from './storage.js';
 import { prefs } from './storage.js';
-import { artistAvatar } from './artists.js';
+import { artistAvatar, artistImage } from './artists.js';
 import { trackCover } from './covers.js';
 
 const MONTHS = [[3, '3 meses'], [6, '6 meses'], [12, '1 año'], [24, '2 años']];
@@ -27,6 +28,17 @@ let cur = 0;                              // disco del carrusel que se está vie
 const hueOf = n => [...n].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
 const gradOf = n => `linear-gradient(135deg,hsl(${hueOf(n)},58%,46%),hsl(${(hueOf(n) + 40) % 360},62%,30%))`;
 const since = n => (n < 12 ? `${n} ${n === 1 ? 'mes' : 'meses'}` : `${Math.floor(n / 12)} ${Math.floor(n / 12) === 1 ? 'año' : 'años'}`) + ' sin sonar';
+
+// Centro del disco: la foto real del artista (mientras llega, su inicial)
+function discLabel(artist) {
+  const lab = h('div', { class: 'lab', style: `background:${gradOf(artist)}` }, (artist || '?')[0].toUpperCase());
+  artistImage(artist).then(url => {
+    if (!url || safeImg(url) === '#') return;
+    const img = cachedImg(url, { cls: 'labimg', lazy: false });
+    img.addEventListener('load', () => { lab.replaceChildren(img); lab.style.background = 'none'; });
+  }).catch(() => {});
+  return lab;
+}
 
 export function rediscoverView(ctx) {
   const st = ctx.state;
@@ -63,7 +75,7 @@ export function rediscoverView(ctx) {
   if (!list.length) { root.append(h('div', { class: 'empty' }, 'Nada por aquí. Prueba con menos meses.')); }
   else {
     const slides = list.map((r, i) => h('div', { class: 'slide' + (i === cur ? ' cur' : ''), 'data-i': String(i) },
-      h('div', { class: 'vdisc' }, h('div', { class: 'lab', style: `background:${gradOf(r.name)}` }, (r.name || '?')[0].toUpperCase()))));
+      h('div', { class: 'vdisc' }, discLabel(r.artist || r.name))));
     const car = h('div', { class: 'car', id: 'rd-car' }, ...slides);
     const info = h('div', { class: 'rdinfo', id: 'rd-info' });
     const dots = h('div', { class: 'dots' });
