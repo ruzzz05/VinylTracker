@@ -10,7 +10,6 @@ import { readSpotifyZip } from './zip.js';
 import { h, safeUrl } from './dom.js';
 import { buildStats, mergeStats } from './stats.js';
 import * as L from './live.js';
-import { artistsView, tracksView, statsPage } from './statsview.js';
 import { artistAvatar } from './artists.js';
 import * as W from './wishlist.js';
 import * as addview from './addview.js';
@@ -21,12 +20,8 @@ import * as wv from './wishview.js';
 import { concertsView } from './concertsview.js';
 import { trackCover, albumCover, knownCovers } from './covers.js';
 import * as imgcache from './imgcache.js';
-import * as T from './tint.js';
 
-const VERSION = '1.17.4';
-// Oscuro por defecto (es el diseño Tinta); «auto» sigue al sistema
-const applyTheme = v => { if (v === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v === 'light' ? 'light' : 'dark'; };
-applyTheme(prefs.get('theme'));
+const VERSION = '2.0.0';
 // iOS (app instalada): al abrirla, el alto del documento a veces sale ~59 px más corto que la pantalla
 // (el de la barra de estado) y la barra inferior se queda flotando con un hueco debajo.
 // Se usa el alto real de la pantalla para el fondo; el menú se mantiene dentro de la ventana visible. En el navegador normal no se toca nada.
@@ -75,12 +70,12 @@ const coverEl = (a, cls = '') => albumCover(a, known(), cls);
 
 // ---------- estado ----------
 const state = {
-  tab: prefs.get('tab', 'ranking'),
+  tab: ({ ranking: 'recordar', stats: 'recordar' })[prefs.get('tab')] || prefs.get('tab', 'recordar'),
   months: Number(prefs.get('months', '12')),
   history: {}, apiAlbums: {}, apiAt: 0, historyInfo: null,
   base: [], extras: [], extrasBad: [], extrasLost: [], extrasAt: 0, owned: null, collection: [],
   storeIndex: [], storeDate: '',
-  stats: null, rankView: prefs.get('rankView', 'albums') === 'stats' ? 'albums' : prefs.get('rankView', 'albums'),
+  stats: null,
   live: L.emptyLive(), liveStats: null, liveHistory: {}, effStats: null, effHistory: {},
   now: undefined, nowError: '', liveBusy: false, liveError: '',
   csvAt: 0, syncing: false, syncError: '',
@@ -194,15 +189,17 @@ let quietRender = false;
 const renderQuiet = () => { quietRender = true; try { render(); } finally { quietRender = false; } };
 const tabCost = {};      // lo que tardó la última vez en construirse cada pestaña (ms)
 let paintToken = 0;
+const TITLES = { recordar: 'Recordar', coleccion: 'Colección', comprar: 'Comprar', conciertos: 'Conciertos', ajustes: 'Ajustes' };
 function render(opts = {}) {
   const tab = state.tab;
   const paint = () => {
     const t0 = performance.now();
-    view.replaceChildren(({ ranking: vRanking, stats: vStats, coleccion: vCollection, comprar: vBuy, conciertos: vConcerts, ajustes: vSettings })[tab]());
+    const screen = ({ recordar: vRecordar, coleccion: vCollection, comprar: vBuy, conciertos: vConcerts, ajustes: vSettings })[tab]();
+    screen.prepend(h('h2', { class: 'title' }, TITLES[tab]));
+    view.replaceChildren(screen);
     tabCost[tab] = performance.now() - t0;
     setStatus('');
     if (opts.enter && !reduceMotion()) staggerIn();
-    applyTint();
   };
   const token = ++paintToken;
   // Si la pestaña es pesada: primero sale al instante el esqueleto gris y el contenido se construye en el cuadro siguiente
@@ -241,49 +238,8 @@ function countUp(el, ms = 750) {
   requestAnimationFrame(step);
 }
 
-// ---------- Color de ambiente: cada pantalla toma el color dominante de la portada que la protagoniza ----------
-function tintAlbum() {
-  if (state.tab === 'ranking' && state.now) return { image: state.now.image, key: state.now.artist + state.now.album };
-  if (state.tab === 'coleccion') { const a = state.manual[0] || state.extras[state.extras.length - 1] || state.collection[0]; return a ? { image: a.image, key: a.artist + a.name } : null; }
-  if (state.tab === 'ranking' || state.tab === 'stats' || state.tab === 'comprar') { const r = rankingList()[0]; return r ? { image: r.image, key: r.artist + r.name } : null; }
-  return null;
-}
-let tintToken = 0;
-function setTint(hex) { document.documentElement.style.setProperty('--tint', hex); }
-function applyTint() {
-  const a = prefs.get('tintMode') === 'cover' ? tintAlbum() : null, me = ++tintToken;      // por defecto, azul fijo; «según portada» es opcional
-  if (!a) return setTint(T.DEFAULT_TINT);
-  const url = a.image && imgcache.resolve(a.image);
-  const known = url && T.peekTint(url);
-  setTint(known || T.normalizeTint(hexToRgb(T.hashTint(a.key))));
-  if (url && known === undefined) T.tintFromImage(url).then(hex => { if (hex && me === tintToken) setTint(hex); });
-}
-const hexToRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 
-// ---------- Estadísticas (una sola página: periodo, tiempo, una gráfica y tus tops) ----------
-function vStats() {
-  return statsPage({
-    stats: state.effStats, history: state.effHistory, collection: state.collection, ranking: rankingList(),
-    months: state.months, now: new Date(),
-    onPeriod: m => { state.months = m; prefs.set('months', String(m)); render(); },
-    onSeeAll: v => { state.rankView = v; prefs.set('rankView', v); go('ranking'); },
-    onImport: () => go('ajustes'),
-    avatarFor: name => artistAvatar(name),
-    coverFor: t => trackCover(t, known()),
-    albumCoverFor: r => coverEl(r)
-  });
-}
-
-// ---------- Ranking ----------
-function periodBar() {
-  const opts = [[1, '1 mes'], [6, '6 meses'], [12, '1 año'], [0, 'Todo']];
-  return h('div', { class: 'seg', role: 'group', 'aria-label': 'Periodo' },
-    opts.map(([m, label]) => h('button', {
-      'aria-pressed': String(state.months === m),
-      onclick: () => { state.months = m; prefs.set('months', String(m)); render(); }
-    }, label)));
-}
-
+// ---------- Recordar ----------
 function metric(r) {
   if (r.minutes) return h('div', { class: 'm' }, h('b', null, Math.round(r.minutes) + ' min'), r.plays + ' reprod.');
   return h('div', { class: 'm' }, h('b', null, r.points + ' pts'), r.saved ? 'guardado' : 'Spotify');
@@ -339,45 +295,17 @@ function albumRow(r, i) {
     metric(r)));
 }
 
-const RANK_VIEWS = [['albums', 'Álbumes'], ['artists', 'Artistas'], ['tracks', 'Canciones'], ['forgotten', 'Olvidados']];
-
-function rankTabs() {
-  return h('div', { class: 'seg', role: 'group', 'aria-label': 'Vista' },
-    RANK_VIEWS.map(([k, label]) => h('button', { 'aria-pressed': String(state.rankView === k), onclick: () => { state.rankView = k; prefs.set('rankView', k); render(); } }, label)));
-}
-
-function vRanking() {
+function vRecordar() {
   const root = h('div');
   const hasHistory = Object.keys(state.effHistory).length > 0;
-  const hasApi = Object.keys(state.apiAlbums).length > 0;
-  if (!hasHistory && !hasApi && !state.effStats) {
+  if (!hasHistory && !state.effStats) {
     root.append(h('div', { class: 'empty' },
       h('p', null, 'Todavía no hay datos de escucha.'),
       h('p', { class: 'muted' }, 'Conecta Spotify o importa tu historial en Ajustes.'),
       h('div', { class: 'btns', style: 'justify-content:center' }, h('button', { class: 'btn', onclick: () => go('ajustes') }, 'Ir a Ajustes'))));
     return root;
   }
-  root.append(...[liveBar(), nowCard(), rankTabs()].filter(Boolean));
-  const view = state.rankView;
-  const goSettings = () => go('ajustes');
-  if (view === 'forgotten') { root.append(rediscoverView({ state, toast, showPanel, render: () => render(), go, closeSheet: () => closeSheet(), known: () => known() })); return root; }
-  // El periodo vale para todas las vistas que usan el historial
-  if (hasHistory || state.effStats) root.append(periodBar());
-  if (view === 'artists') { root.append(artistsView({ stats: state.effStats, apiAlbums: state.apiAlbums, months: state.months, onImport: goSettings })); return root; }
-  if (view === 'tracks') { root.append(tracksView({ stats: state.effStats, months: state.months, onImport: goSettings,
-    cover: t => trackCover(t, known()) })); return root; }
-  if (!hasHistory && !hasApi) {
-    root.append(h('div', { class: 'empty' }, h('p', null, 'Tu export no trae nombres de álbum.'),
-      h('p', { class: 'muted' }, 'Paquete básico: no trae álbumes. Conecta Spotify o importa el historial ampliado.')));
-    return root;
-  }
-  if (!hasHistory) root.append(h('p', { class: 'muted' }, 'Ranking aproximado. Importa tu historial en Ajustes para minutos reales.'));
-  const list = rankingList().slice(0, 60);
-  const sources = [hasHistory && 'historial', hasApi && 'API de Spotify'].filter(Boolean).join(' + ');
-  root.append(h('div', { class: 'chips' }, h('span', { class: 'chip' }, 'Fuente: ' + sources),
-    h('span', { class: 'chip' }, list.filter(r => r.owned).length + ' ya los tienes')));
-  if (!list.length) root.append(h('div', { class: 'empty' }, 'No hay reproducciones en este periodo.'));
-  else root.append(h('ul', { class: 'list' }, list.map(albumRow)));
+  root.append(rediscoverView({ state, toast, showPanel, render: () => render(), go, closeSheet: () => closeSheet(), known: () => known() }));
   return root;
 }
 
@@ -396,34 +324,6 @@ function updateLiveUi() {
 }
 window.addEventListener('online', updateLiveUi);
 
-function liveBar() {
-  if (!spotify.isConnected()) {
-    return h('div', { class: 'livebar' }, h('span', { class: 'muted' }, 'Conecta Spotify para ver lo que escuchas en vivo'),
-      h('button', { class: 'btn sec sm', onclick: () => go('ajustes') }, 'Conectar'));
-  }
-  const dot = h('button', { class: 'sync-dot', id: 'live-dot', type: 'button', onclick: () => {
-    const st = liveStatus();
-    toast(`${st.label}. ${st.detail}` + (state.live.gap ? ' Puede faltar alguna canción.' : ''), st.state === 'error');
-  } });
-  const btn = h('button', { class: 'iconbtn sm', id: 'live-refresh', type: 'button', 'aria-label': 'Actualizar ahora', title: 'Actualizar ahora',
-    onclick: () => { liveRefresh(); nowRefresh(); } }, icon(SYNC_ICON));
-  queueMicrotask(updateLiveUi);
-  return h('div', { class: 'livebar' }, dot, h('span', { id: 'live-text', class: 'muted' }, liveText()), btn);
-}
-
-function nowCard() {
-  const n = state.now;
-  if (!n) return state.nowError ? h('div', { class: 'card' }, h('p', { class: 'muted' }, state.nowError), h('button', { class: 'btn sec sm', onclick: () => go('ajustes') }, 'Ir a Ajustes')) : null;
-  const album = { key: C.albumKey(n.artist, n.album), artist: n.artist, name: n.album, id: n.albumId, image: n.image };
-  album.owned = C.isOwned(album, state.owned);
-  album.offers = C.matchStores(album, state.storeIndex);
-  const pct = n.duration ? Math.min(100, n.progress / n.duration * 100) : 0;
-  return h('button', { class: 'nowcard', onclick: () => openSheet(album) }, coverEl(album),
-    h('div', { class: 't' }, h('span', { class: 'nowlbl' }, h('span', { class: 'eq' + (n.playing ? '' : ' paused'), 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), n.playing ? 'Suena ahora' : 'En pausa'), h('b', null, n.title), h('span', null, `${n.artist} · ${n.album}`),
-      album.owned ? h('span', { class: 'own' }, '✓ En tu colección') : h('span', { class: 'chip' }, 'No lo tienes en vinilo'),
-      h('div', { class: 'bar' }, h('i', { id: 'now-bar', style: `width:${pct}%` }))));
-}
-
 // Recoge lo último que has escuchado y lo suma al registro (se guarda en el móvil)
 async function liveRefresh() {
   if (!spotify.isConnected() || state.liveBusy) return;
@@ -434,7 +334,7 @@ async function liveRefresh() {
     state.live = { ...live, at: Date.now() };
     state.liveError = '';
     await store.set('live', state.live);
-    if (fresh.length) { scheduleCloud('live'); recompute(); if (state.tab === 'ranking') render(); }
+    if (fresh.length) { scheduleCloud('live'); recompute(); if (state.tab === 'recordar') renderQuiet(); }
   } catch (e) { state.liveError = e.message; }
   finally { state.liveBusy = false; updateLiveUi(); }
 }
@@ -442,13 +342,9 @@ async function liveRefresh() {
 async function nowRefresh() {
   if (!spotify.isConnected()) { state.now = undefined; return; }
   try {
-    const prev = state.now, n = await spotify.fetchNowPlaying();
-    state.now = n; state.nowError = '';
-    const changed = (prev && prev.uri) !== (n && n.uri) || (prev && prev.playing) !== (n && n.playing);
-    if (state.tab === 'ranking') { if (changed) render(); else updateLiveUi(); }
+    state.now = await spotify.fetchNowPlaying(); state.nowError = '';
   } catch (e) {
     state.now = null; state.nowError = e.code === 'scope' ? e.message : '';
-    if (state.tab === 'ranking') render();
   }
 }
 
@@ -475,8 +371,8 @@ function tileEl(a) {
   const link = safeUrl(a.url);
   // Como en mi-app: tocar una portada abre el álbum en Spotify
   return link !== '#' && !a.manual
-    ? h('a', { class: 'tile', href: link, target: '_blank', rel: 'noopener' }, media, cap)
-    : h('button', { class: 'tile', onclick: () => openSheet({ ...a, key: C.albumKey(a.artist, a.name), owned: true, offers: [] }) }, media, cap);
+    ? h('a', { class: 'tile', href: link, target: '_blank', rel: 'noopener' }, h('span', { class: 'art' }, media), cap)
+    : h('button', { class: 'tile', onclick: () => openSheet({ ...a, key: C.albumKey(a.artist, a.name), owned: true, offers: [] }) }, h('span', { class: 'art' }, media), cap);
 }
 
 // ---------- Estado de sincronización (punto de color como en mi-app) ----------
@@ -507,10 +403,9 @@ function vCollection() {
   root.append(q,
     h('div', { class: 'filters' }, sel, h('div', { class: 'syncgroup' }, dot, syncBtn)),
     h('div', { class: 'actions' },
-      h('button', { class: 'btn', onclick: openRandom }, 'Disco aleatorio'),
-      h('button', { class: 'btn sec', onclick: () => addview.openAdd(addCtx) }, '+ Añadir disco')),
-    h('div', { class: 'actions' },
-      h('button', { class: 'btn sec', onclick: () => wv.scanSheet(addCtx, { onPick: r => addview.openAdd(addCtx, { prefill: addinfo.discogsInfo(r) }) }) }, 'Escanear código')));
+      h('button', { class: 'btn', onclick: () => addview.openAdd(addCtx) }, '+ Añadir'),
+      h('button', { class: 'btn sec', onclick: () => wv.scanSheet(addCtx, { onPick: r => addview.openAdd(addCtx, { prefill: addinfo.discogsInfo(r) }) }) }, 'Escanear'),
+      h('button', { class: 'btn sec', onclick: openRandom }, 'Aleatorio')));
   if (state.extrasLost.length) root.append(lostCard());
   if (state.extrasBad.length) root.append(h('div', { class: 'card' },
     h('p', null, `⚠ Hay ${state.extrasBad.length} disco${state.extrasBad.length === 1 ? '' : 's'} en la nube que no se puede${state.extrasBad.length === 1 ? '' : 'n'} mostrar.`),
@@ -801,16 +696,8 @@ const wishCtx = {
   refreshWish: () => { updateBadge(); if (state.tab === 'comprar') render(); }
 };
 
-// Insignia en la pestaña Comprar: cuántos deseos están disponibles ahora
-function updateBadge() {
-  const n = state.wish.filter(w => w.status === 'wanted' && ((w.notified && w.notified.length) || false)).length;
-  const b = document.querySelector('.tabs [data-tab=comprar]');
-  if (!b) return;
-  let dot = b.querySelector('.badge');
-  if (!n) { if (dot) dot.remove(); return; }
-  if (!dot) { dot = document.createElement('i'); dot.className = 'badge'; b.append(dot); }
-  dot.textContent = String(n);
-}
+// Sin contador sobre la pestaña Comprar: los avisos salen como mensaje
+function updateBadge() {}
 
 function notifyAlerts(alerts) {
   const texts = alerts.map(W.alertText);
@@ -1001,13 +888,6 @@ function vSettings() {
     h('button', { class: 'btn', onclick: () => { prefs.set('discogs.user', du.value.trim()); prefs.set('discogs.token', dt.value.trim()); toast('Guardado'); } }, 'Guardar')));
 
   // Tema
-  const theme = h('select', { 'aria-label': 'Tema' }, [['', 'Oscuro'], ['light', 'Claro'], ['auto', 'Automático (del sistema)']].map(([v, l]) => h('option', { value: v }, l)));
-  theme.value = prefs.get('theme');
-  theme.addEventListener('change', () => { prefs.set('theme', theme.value); applyTheme(theme.value); });
-  const tintSel = h('select', { 'aria-label': 'Color de fondo' }, [['', 'Azul'], ['cover', 'Según la portada']].map(([v, l]) => h('option', { value: v }, l)));
-  tintSel.value = prefs.get('tintMode');
-  tintSel.addEventListener('change', () => { prefs.set('tintMode', tintSel.value); applyTint(); });
-  root.append(h('div', { class: 'card' }, h('h3', null, 'Tema'), theme, h('h3', { style: 'margin-top:14px' }, 'Color de fondo'), tintSel));
 
   // Datos
   root.append(h('div', { class: 'card' }, h('h3', null, 'Datos'),
@@ -1069,7 +949,7 @@ async function importHistory(files) {
     state.live = L.pruneLive(state.live, stats.total.lastTs); await store.set('live', state.live); recompute();
     scheduleCloud('history', 'live');
     toast(info.basic ? `Importado: ${S_fmt(stats.total.plays)} reproducciones (sin álbumes: es el paquete básico)` : `Historial importado: ${info.albums} álbumes`);
-    go(info.basic ? 'stats' : 'ranking');
+    go('recordar');
   } catch (e) { toast(e.message, true); setStatus(''); }
 }
 const S_fmt = n => new Intl.NumberFormat('es-ES').format(n);
@@ -1080,7 +960,7 @@ async function refreshApi() {
     state.apiAlbums = albums; state.apiAt = Date.now();
     await store.set('api', { at: state.apiAt, albums });
     toast(`Spotify: ${Object.keys(albums).length} álbumes`);
-    go('ranking');
+    go('recordar');
     liveRefresh(); nowRefresh();
   } catch (e) { toast(e.message, true); setStatus(''); }
 }

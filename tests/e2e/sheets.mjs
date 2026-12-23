@@ -112,13 +112,13 @@ for (const device of ['iPhone 14', 'iPhone SE']) {
   discogsMode = 'ok';
 
   // ---- ficha desde el Ranking
-  await page.click('[data-tab=ranking]');
+  await page.click('[data-tab=comprar]');
   await page.waitForSelector('.row:not(.static)');
   await page.click('.row:not(.static) >> nth=0');
   await page.waitForSelector('.sheet .panel');
-  await assertCloseReachable(page, tag + 'ficha del ranking');
+  await assertCloseReachable(page, tag + 'ficha desde Comprar');
   await page.locator('.sheet .panel').getByText('Cerrar', { exact: true }).last().click();
-  await assertUsable(page, tag + 'ficha del ranking');
+  await assertUsable(page, tag + 'ficha desde Comprar');
 
   // ---- «Lo quiero» / «Ya lo compré» y cerrar
   await page.click('[data-tab=comprar]');
@@ -152,7 +152,7 @@ for (const device of ['iPhone 14', 'iPhone SE']) {
   // ---- Colección: disco aleatorio
   await page.click('[data-tab=coleccion]');
   await page.waitForSelector('.wall .tile');
-  await page.click('text=Disco aleatorio');
+  await page.click('text=Aleatorio');
   await page.waitForSelector('.sheet .panel');
   await assertCloseReachable(page, tag + 'disco aleatorio');
   await page.locator('.sheet .panel').getByText('Cerrar', { exact: true }).last().click();
@@ -172,7 +172,7 @@ for (const device of ['iPhone 14', 'iPhone SE']) {
   await page.waitForSelector('#view .empty, #view .list, #view .wall', { timeout: 15000 });
   await page.click('[data-tab=coleccion]');
   await page.waitForSelector('.wall .tile');
-  await page.click('text=Disco aleatorio');
+  await page.click('text=Aleatorio');
   await page.waitForSelector('.sheet .panel');
   await page.click('.sheet-x');
   await assertUsable(page, 'IndexedDB colgada');
@@ -184,7 +184,7 @@ for (const device of ['iPhone 14', 'iPhone SE']) {
   const { ctx, page } = await newPage('iPhone 14');
   await page.waitForTimeout(600);                     // el nombre de la pestaña activa se despliega con una transición
   const labels = await page.$$eval('.dock button', bs => bs.map(b => ({ on: b.getAttribute('aria-current') === 'page', aria: b.getAttribute('aria-label'), w: b.querySelector('span').getBoundingClientRect().width, svg: !!b.querySelector('svg') })));
-  assert.equal(labels.length, 5); assert.ok(labels.every(l => l.svg && l.aria), 'cada botón del menú lleva icono y nombre accesible');
+  assert.equal(labels.length, 4); assert.ok(labels.every(l => l.svg && l.aria), 'cada botón del menú lleva icono y nombre accesible');
   assert.ok(labels.filter(l => l.on).every(l => l.w > 20) && labels.filter(l => !l.on).every(l => l.w < 2), 'solo la pestaña activa enseña su nombre');
   await page.click('[data-tab=conciertos]');
   await page.waitForTimeout(1200);
@@ -203,7 +203,7 @@ for (const device of ['iPhone 14', 'iPhone SE']) {
   await pg.goto(BASE);
   await pg.click('[data-tab=coleccion]');
   await pg.waitForSelector('.wall .tile');
-  await pg.click('text=Disco aleatorio');
+  await pg.click('text=Aleatorio');
   await pg.waitForSelector('.sheet .panel');
   const dur = await pg.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.sheet .panel')).animationDuration));
   assert.ok(dur < 0.001, 'con «reducir movimiento» no hay animaciones: ' + dur);

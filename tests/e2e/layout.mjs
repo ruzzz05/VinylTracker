@@ -37,7 +37,7 @@ const bar = page => page.$eval('.tabs', e => { const r = e.getBoundingClientRect
   const b0 = b;
   await page.$eval('#view', e => { e.scrollTop = 900; });
   // (la ventana de la prueba sí está recortada a 793, por eso se pulsa por código)
-  for (const t of ['ranking', 'comprar', 'ajustes', 'coleccion']) {
+  for (const t of ['recordar', 'comprar', 'ajustes', 'coleccion']) {
     await page.$eval(`[data-tab=${t}]`, e => e.click());
     assert.deepEqual(await bar(page), b0, 'la barra se movió al tocar ' + t);
   }
@@ -55,7 +55,7 @@ const bar = page => page.$eval('.tabs', e => { const r = e.getBoundingClientRect
   await page.evaluate(() => window.scrollTo(0, 500));
   assert.deepEqual(await bar(page), b0);
   assert.equal(await page.evaluate(() => scrollY), 0);
-  for (const t of ['ranking', 'comprar', 'ajustes', 'coleccion']) {
+  for (const t of ['recordar', 'comprar', 'ajustes', 'coleccion']) {
     await page.tap(`[data-tab=${t}]`);
     assert.deepEqual(await bar(page), b0);
     assert.equal(await page.$eval('#view', e => e.scrollTop), 0);

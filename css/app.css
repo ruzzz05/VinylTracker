@@ -1,40 +1,14 @@
 /* Tinta: oscuro por defecto; cada pantalla toma el color de la portada que la protagoniza (--tint, animable) */
 @property --tint { syntax: '<color>'; inherits: true; initial-value: #3b6fd8; }
 :root {
-  --tint: #3b6fd8; transition: --tint .7s ease;
-  --bg: #0c0c14; --surface: #ffffff12; --surface2: #ffffff1c; --solid: #1b1b2b; --solid2: #26263a;
-  --text: #f3f4fa; --muted: #a7aac4; --line: #ffffff1a;
-  --acc1: color-mix(in srgb, var(--tint) 55%, #fff); --acc2: color-mix(in srgb, var(--tint) 55%, #fff); --acc3: var(--tint);
-  --ok: #3ddc97; --warn: #ffc857; --bad: #ff7b7b;
-  --accent: #fff; --on-accent: #111;
-  --glass: #ffffff14; --glass-strong: #ffffff1f; --glass-line: #ffffff26; --shadow: #0008;
-  --glow: color-mix(in srgb, var(--tint) 58%, #0c0c14);
-  --tabs-h: 72px;
-  --viz: #fff; --viz-soft: #ffffff66; --viz-line: #ffffff14; --viz-ink2: #c6c8de;
-  color-scheme: dark;
-}
-/* Tema claro (elegido a mano o del sistema): mismo diseño con pastel del color de la portada */
-:root[data-theme="light"] {
-  --bg: #f6f7fb; --surface: #ffffffb8; --surface2: #ffffffe0; --solid: #ffffff; --solid2: #eef0f7;
-  --text: #14161f; --muted: #5b6078; --line: #00000014;
-  --acc1: color-mix(in srgb, var(--tint) 75%, #000); --acc2: color-mix(in srgb, var(--tint) 75%, #000);
+  --bg: #ffffff; --surface: #f4f5f8; --surface2: #eceef3; --solid: #ffffff; --solid2: #f4f5f8;
+  --text: #111111; --muted: #6b7080; --line: #e6e8ee;
+  --accent: #111111; --on-accent: #ffffff; --blue: #2f5bff;
+  --acc1: var(--blue); --acc2: var(--blue); --acc3: var(--blue);
   --ok: #12945b; --warn: #a66b00; --bad: #c9302c;
-  --accent: #14161f; --on-accent: #fff;
-  --glass: #ffffffb8; --glass-strong: #ffffffd8; --glass-line: #ffffff; --shadow: #1b2a5033;
-  --glow: color-mix(in srgb, var(--tint) 38%, #fff);
-  --viz: var(--acc2); --viz-soft: #00000033; --viz-line: #00000014; --viz-ink2: #5b6078; color-scheme: light;
-}
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
-    --bg: #f6f7fb; --surface: #ffffffb8; --surface2: #ffffffe0; --solid: #ffffff; --solid2: #eef0f7;
-    --text: #14161f; --muted: #5b6078; --line: #00000014;
-    --acc1: color-mix(in srgb, var(--tint) 75%, #000); --acc2: color-mix(in srgb, var(--tint) 75%, #000);
-    --ok: #12945b; --warn: #a66b00; --bad: #c9302c;
-    --accent: #14161f; --on-accent: #fff;
-    --glass: #ffffffb8; --glass-strong: #ffffffd8; --glass-line: #ffffff; --shadow: #1b2a5033;
-    --glow: color-mix(in srgb, var(--tint) 38%, #fff);
-    --viz: var(--acc2); --viz-soft: #00000033; --viz-line: #00000014; --viz-ink2: #5b6078; color-scheme: light;
-  }
+  --glass: #ffffff; --glass-strong: #ffffff; --glass-line: #e6e8ee; --shadow: #1b2a5026;
+  --tabs-h: 72px; --viz: #111; --viz-soft: #00000033; --viz-line: #00000014; --viz-ink2: #5b6078;
+  color-scheme: light;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { background: var(--bg); height: 100%; overflow: hidden; touch-action: manipulation; }
@@ -42,10 +16,8 @@ html { background: var(--bg); height: 100%; overflow: hidden; touch-action: mani
    Así la barra inferior nunca se mueve (ni con el rebote de iOS ni con la barra de Safari). */
 body {
   position: fixed; top: 0; left: 0; right: 0; height: var(--app-h, 100%); margin: 0; display: flex; flex-direction: column; overflow: hidden;
-  background:
-    linear-gradient(var(--bg), transparent calc(env(safe-area-inset-top) + 28px)),      /* franja limpia bajo la hora y la batería: el color de ambiente empieza debajo */
-    radial-gradient(120% 55% at 50% 10%, var(--glow), var(--bg) 70%);
-  color: var(--text); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  background: radial-gradient(#d3d6df 1.2px, transparent 1.3px) 0 0 / 22px 22px, #fff;
+  color: var(--text); font: 16px/1.4 Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
   padding-top: calc(env(safe-area-inset-top) + 8px); overscroll-behavior: none;
   -webkit-text-size-adjust: 100%; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
@@ -452,3 +424,62 @@ details.hid .list { margin-top: 6px; }
 .hrow { grid-template-columns: 1fr auto; cursor: default; }
 /* Separación pareja entre los bloques de Comprar */
 .seg + .seg, .seg + .chips, .chips + .list, .seg + .list { margin-top: 10px; }
+
+
+/* ================= Blanco: puntos, tarjetas planas, un solo acento ================= */
+.top { padding: 10px 18px 0; }
+.top h1 { font-size: 1.02rem; font-weight: 700; }
+.gear { background: #fff; border: 1px solid var(--line); color: var(--text); }
+.gear[aria-current="page"] { background: var(--accent); color: var(--on-accent); }
+.title { margin: 14px 0 12px; font-size: 2.05rem; font-weight: 800; letter-spacing: -.035em; line-height: 1.05; }
+main { padding: 4px 18px 24px; }
+.seg { background: var(--surface); border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: 14px; margin: 0 0 12px; }
+.seg button { border-radius: 11px; font-weight: 600; }
+.seg button[aria-pressed="true"] { background: #fff; color: var(--text); box-shadow: 0 1px 3px #0000001f; }
+.kind { display: flex; gap: 18px; margin: 2px 2px 10px; }
+.kind button { border: 0; background: none; padding: 4px 0; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+.kind button[aria-pressed="true"] { color: var(--text); border-color: var(--text); }
+.card, .tile2, .nowcard, .row:not(.static), .row.static.frow { background: #fff; border: 1px solid var(--line); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.card { border-radius: 18px; box-shadow: none; }
+.row { border-radius: 16px; }
+.btn { border-radius: 14px; }
+.btn.sec { background: #fff; border: 1px solid var(--line); color: var(--text); }
+.btn.wide { padding: 15px 16px; margin: 0 0 12px; border-radius: 16px; font-size: 1rem; }
+.btn[disabled] { opacity: .35; }
+.chip { background: var(--surface); }
+.chip[aria-pressed="true"], .chip.on { background: var(--accent); color: var(--on-accent); }
+input, select, textarea { background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+.sheet { background: #11111155; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.sheet .panel, .toast, .tip { background: #fff; border: 0; }
+.toast { background: #111; color: #fff; }
+.sheet .panel .sheet-x, .sheet-x { background: var(--surface); border: 0; }
+.dock { background: #fff; border: 1px solid var(--line); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 10px 30px #1b2a5026; }
+.dock button[aria-current="page"] { background: var(--accent); color: var(--on-accent); }
+.tabs .badge, .dock .badge { background: var(--blue); box-shadow: 0 0 0 2px #fff; }
+.cdate { background: var(--surface); } .cdate span { color: var(--blue); }
+.linkbtn { color: var(--blue); }
+.foot { text-align: center; margin: 16px 0 4px; }
+.sk { background: linear-gradient(90deg, var(--surface) 30%, #fff 50%, var(--surface) 70%); background-size: 300% 100%; }
+.swipe-bg { background: var(--surface2); }
+.swipe.armed .swipe-bg { background: color-mix(in srgb, var(--bad) 22%, #fff); }
+
+/* Recordar: cada fila se marca o desmarca para la playlist */
+.row.frow { grid-template-columns: 24px 56px 1fr auto; cursor: pointer; }
+.tick { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #c9ccd6; display: grid; place-items: center; transition: background-color .15s, border-color .15s; }
+.frow[aria-checked="true"] .tick { background: var(--text); border-color: var(--text); }
+.frow[aria-checked="true"] .tick::after { content: ''; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+.frow[aria-checked="false"] { opacity: .5; }
+.frow .t span { white-space: normal; }
+.frow .no { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 6px 12px; font: inherit; font-size: .85rem; font-weight: 600; color: var(--text); cursor: pointer; }
+
+/* Colección: portadas limpias, el título debajo */
+.wall { grid-template-columns: repeat(3, 1fr); gap: 14px 10px; }
+.tile { aspect-ratio: auto; overflow: visible; background: none; color: var(--text); display: block; }
+.tile .art { display: block; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--surface); box-shadow: 0 2px 8px #1b2a5018; }
+.tile .art .ph { font-size: 1.8rem; }
+.tile .cap { position: static; display: block; padding: 6px 2px 0; background: none; }
+.tile .cap b { font-size: 12px; font-weight: 600; color: var(--text); }
+.tile .cap i { font-size: 11px; color: var(--muted); opacity: 1; }
+.counter { border: 0; }
+.actions .btn { padding: 10px 8px; font-size: .9rem; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: light; } }

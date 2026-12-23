@@ -65,6 +65,7 @@ await ctx.route('https://firestore.googleapis.com/**', r => {
   }
   return json(r, { updateTime: stamp(), fields: { updatedAt: { integerValue: '1' }, json: { stringValue: cloud } } });
 });
+await ctx.route('https://rest.bandsintown.com/**', r => r.fulfill({ status: 404, body: '' }));
 await ctx.route('https://open.spotify.com/oembed**', r => json(r, { title: 'Nuevo Disco', thumbnail_url: 'https://i.scdn.co/nuevo.jpg' }));
 await ctx.route('https://itunes.apple.com/**', r => {
   const u = new URL(r.request().url());
@@ -147,62 +148,13 @@ assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes('s
 // Importar historial (.json)
 await page.setInputFiles('input[type=file]', path.join(SHOTS, 'history.json'));
 await page.click('text=Importar');
-await page.waitForSelector('.row');
-const rows = await page.$$eval('.row .t b', els => els.map(e => e.textContent));
-assert.equal(rows[0], 'Nevermind');
-await page.screenshot({ path: path.join(SHOTS, '2-ranking.png') });
-const owned = await page.$$eval('.row .own', els => els.length);
-assert.ok(owned >= 3, 'ULTRASWAN (csv, por id), Motomami (csv, por nombre) y OK Computer (nube): ' + owned);
-// Álbumes/singles sin portada guardada: se buscan solos (Delta Goodrem · Pure es un single)
-await page.waitForFunction(() => [...document.querySelectorAll('.row')].some(r => /Pure/.test(r.textContent) && r.querySelector('img.cover')), null, { timeout: 20000 });
-// y las portadas no se vuelven a descargar al cambiar de pestaña
-await page.waitForTimeout(800);
-const hits0 = pureHits;
-for (const t of ['coleccion', 'ajustes', 'ranking', 'coleccion', 'ranking']) { await page.click('[data-tab=' + t + ']'); await page.waitForTimeout(150); }
-await page.waitForFunction(() => [...document.querySelectorAll('.row')].some(r => /Pure/.test(r.textContent) && r.querySelector('img.cover')), null, { timeout: 5000 });
-assert.ok(pureHits - hits0 <= 1, 'la portada se descargó de nuevo al cambiar de pestaña: ' + (pureHits - hits0));
-await page.click('.seg >> text=Todo');
-assert.ok((await page.$$('.row')).length >= 5);
-
-// Estadísticas: Artistas, Canciones y Estadísticas salen del historial importado
-const view = name => page.click(`.seg button:has-text("${name}")`);
-await view('Artistas');
-await page.waitForSelector('.row.static');
-assert.ok((await page.$$('.row.static')).length >= 5, 'faltan artistas');
-assert.match(await page.textContent('#view'), /Nirvana/);
-await view('Canciones');
-await page.waitForSelector('.row.static');
-assert.ok((await page.$$('.row.static')).length >= 5, 'faltan canciones');
-// Estadísticas: una sola página con el periodo, el tiempo, una gráfica y los tops
-await page.click('[data-tab=stats]');
-await page.waitForSelector('.hero .big');
-{
-  const t = await page.textContent('#view');
-  for (const x of ['Reproducciones', 'Artistas', 'Minutos por mes', 'Canciones', 'Álbumes']) assert.ok(t.includes(x), 'falta: ' + x);
-  const bad = /.{0,40}(NaN|undefined|null|Infinity).{0,40}/.exec(t); assert.ok(!bad, 'valores inválidos en las estadísticas: «' + (bad && bad[0]) + '»');
-}
-assert.equal((await page.$$('.cc')).length, 1, 'debe salir una gráfica de columnas');
-assert.equal((await page.$$('.subnav')).length, 0, 'ya no hay sub-páginas');
-assert.ok((await page.$$('.card.st .row.static')).length >= 6, 'faltan los tops');
-await page.locator('.cc-col').nth(11).scrollIntoViewIfNeeded();
-await page.waitForTimeout(400);                     // el scroll oculta el globo: se espera a que termine antes de tocar
-await page.click('.cc-col >> nth=11');
-await page.waitForSelector('.tip:not([hidden])');
-assert.match(await page.textContent('.tip'), /min|h/);
-await page.setViewportSize({ width: 393, height: 2200 }); await page.waitForTimeout(250);
-await page.screenshot({ path: path.join(SHOTS, '2b-estadisticas.png') });
-await page.setViewportSize({ width: 393, height: 664 });
-// otro periodo: con «1 mes» la gráfica pasa a ser por día
-await page.click('.seg button:has-text("1 mes")');
-await page.waitForSelector('text=Minutos por día');
-await page.click('.seg button:has-text("Todo")');
-// «Ver todo» abre la lista completa en Ranking
-await page.click('.cardhead:has-text("Artistas") .linkbtn');
-await page.waitForSelector('.seg button[aria-pressed=true]:has-text("Artistas")');
-await page.click('[data-tab=ranking]');
-await view('Álbumes');
-await page.waitForSelector('.row:not(.static)');
-
+await page.waitForSelector('.frow');
+assert.match(await page.textContent('#view'), /Viejo/);
+await page.screenshot({ path: path.join(SHOTS, '2-recordar.png') });
+assert.equal((await page.$$('[data-tab=stats]')).length, 0, 'ya no hay Estadísticas');
+assert.equal((await page.$$('.tabs [data-tab]')).length, 4, 'cuatro pestañas');
+for (const t of ['coleccion', 'ajustes', 'recordar', 'coleccion', 'recordar']) { await page.click('[data-tab=' + t + ']'); await page.waitForTimeout(150); }
+await page.waitForSelector('.frow');
 
 // Comprar: ofertas de tienda (datos locales) + Discogs simulado
 await page.click('[data-tab=comprar]');
@@ -280,7 +232,7 @@ assert.match(await page.textContent('.row.wrow'), /No disponible ahora/);
 await page.screenshot({ path: path.join(SHOTS, '3b-deseos.png') });
 // código de barras: la cámara no existe en la prueba, se escribe a mano (primero uno mal)
 await page.evaluate(() => localStorage.setItem('vt.discogs.token', 'tok'));
-await page.click('text=Escanear código');
+await page.click('text=Escanear');
 await page.fill('.sheet input[placeholder^="o escríbelo"]', '5901234123458');
 await page.click('.sheet >> text=Buscar código');
 await page.waitForSelector('.sheet >> text=no es válido');
@@ -310,8 +262,7 @@ writeStores(1);
 await page.reload();
 await page.waitForSelector('#toast:not([hidden])');
 assert.match(await page.textContent('#toast'), /Pure.*ya disponible en Apparell/);
-await page.waitForSelector('.tabs .badge');
-assert.equal((await page.textContent('.tabs .badge')).trim(), '1');         // solo Pure (en stock en tienda): las copias de Discogs de Motomami no cuentan
+assert.equal((await page.$$('.tabs .badge')).length, 0, 'no hay contador en la pestaña');         // solo Pure (en stock en tienda): las copias de Discogs de Motomami no cuentan
 await page.waitForSelector('.row.wrow:has-text("Pure") .chip.ok');
 // marcar como comprado desde la ficha de un álbum sugerido: sale de las sugerencias y NO entra en la colección
 await page.click('.seg button:has-text("Sugeridos")');
@@ -380,11 +331,11 @@ await page.waitForSelector('.sheet .panel');
 assert.ok(!/null/.test(await page.textContent('.sheet .panel')), 'la ficha enseña "null"');
 await page.click('.sheet >> text=Cerrar');
 // Disco aleatorio
-await page.click('text=Disco aleatorio');
+await page.click('text=Aleatorio');
 await page.waitForSelector('.sheet .panel h2');
 await page.click('.sheet >> text=Cerrar');
 // Dueño: añadir disco (Spotify oEmbed + iTunes simulados) y comprobar lo escrito en Firestore
-await page.click('text=+ Añadir disco');
+await page.click('text=+ Añadir');
 await page.fill('.sheet input[type=url]', 'https://open.spotify.com/album/5K79FLRUCSysQnVESLcTdb?si=x');
 await page.fill('.sheet input[type=url]', 'https://open.spotify.com/album/2Gzdlis2gby7peCvJ0Poif');
 await page.waitForSelector('.sheet >> text=ya está en tu colección');
@@ -407,7 +358,7 @@ await page.waitForSelector('.wall .tile');
 const tiles0 = (await page.$$('.wall .tile')).length;
 patched = null;
 // a mano
-await page.click('text=+ Añadir disco');
+await page.click('text=+ Añadir');
 await page.fill('.sheet input[placeholder="Nombre del álbum"]', 'Disco Manual');
 await page.fill('.sheet input[placeholder="Artista"]', 'Artista Manual');
 await page.fill('.sheet input[placeholder^="Año"]', '2020');
@@ -420,7 +371,7 @@ assert.equal((await page.$$('.wall .tile')).length, tiles0 + 1);
 assert.equal(patched, null, 'un disco manual no debe tocar el documento de mi-app');
 assert.match(await page.textContent('.counter'), new RegExp(`${tiles0 + 1} vinilos`));
 // código de barras desde la colección: primero el formulario (etiquetas de Discogs), luego se edita y se guarda
-await page.click('.actions >> text=Escanear código');
+await page.click('.actions >> text=Escanear');
 await page.fill('.sheet input[placeholder^="o escríbelo"]', '4006381333931');
 await page.click('.sheet >> text=Buscar código');
 await page.waitForSelector('.rescard');
@@ -473,43 +424,16 @@ await page.waitForFunction(() => localStorage.getItem('vt.spotify.token'), null,
 await page.waitForSelector('.row');
 await page.screenshot({ path: path.join(SHOTS, '7-tras-spotify.png') });
 
-// En vivo: "Ahora suena", barra de estado y registro que crece al actualizar
-await page.waitForSelector('#live-dot[data-state="ok"]');
-await page.waitForSelector('.nowcard');
-assert.match(await page.textContent('.nowcard'), /Tema en directo/);
-assert.match(await page.textContent('.nowcard'), /Suena ahora/);
-await page.screenshot({ path: path.join(SHOTS, '7b-en-vivo.png') });
-recent = [recentItem('En vivo 2', 1), ...recent];                       // acabas de escuchar otra canción
-await page.click('#live-refresh');
-await page.waitForFunction(() => document.querySelector('#live-dot')?.dataset.state === 'ok' && !document.querySelector('#live-refresh')?.disabled);
+// En vivo: el registro crece solo al conectar Spotify
 await page.click('[data-tab=ajustes]');
-await page.waitForSelector('text=En vivo: 2 reproducciones guardadas');
-await page.click('[data-tab=stats]');
-await page.waitForSelector('.hero .big');
-const hoy = await page.textContent('.tiles');
-assert.match(hoy, /Reproducciones/);
-assert.ok(!/NaN|undefined|null/.test(await page.textContent('#view')));
-await page.click('[data-tab=ranking]');
-// Fotos de artista (Spotify conectado): Nirvana debe cambiar la inicial por su foto
-await page.click('.seg button:has-text("Artistas")');
-await page.waitForSelector('.row.static .avwrap img.cover.round');
-assert.equal((await page.$$('.row.static .avwrap img.cover.round')).length, 1, 'solo Nirvana tiene foto en la prueba');
-assert.ok((await page.$$('.row.static .avwrap .cover.ph.round')).length >= 3, 'los demás conservan la inicial');
-await page.screenshot({ path: path.join(SHOTS, '7c-artistas-fotos.png') });
-// Portadas de canciones: las pone iTunes (simulado) cuando el álbum no trae portada
-await page.click('.seg button:has-text("Canciones")');
-await page.waitForSelector('.row.static .avwrap img.cover', { timeout: 20000 });
-assert.ok((await page.$$('.row.static .avwrap img.cover')).length >= 1, 'las canciones deben tener portada');
-await page.screenshot({ path: path.join(SHOTS, '7d-canciones-portadas.png') });
-await page.click('.seg button:has-text("Álbumes")');
-
-
+await page.waitForFunction(() => /En vivo: \d+ reproducciones guardadas/.test(document.querySelector('#view').textContent), null, { timeout: 20000 });
+await page.click('[data-tab=recordar]');
 
 // Enlace de Spotify con Spotify conectado: la API da año, sello, portada grande y estilos del artista; se guarda en mi-app
 await page.click('[data-tab=coleccion]');
 await page.waitForSelector('.wall .tile');
 patched = null;
-await page.click('text=+ Añadir disco');
+await page.click('text=+ Añadir');
 await page.fill('.sheet input[type=url][placeholder^="Opcional"]', 'https://open.spotify.com/album/7yyRTcZmCiyzzJlNzGC9Ol?si=abc');
 await page.waitForFunction(() => document.querySelector('.sheet input[placeholder="Nombre del álbum"]').value === 'Álbum Completo');
 assert.equal(await page.inputValue('.sheet input[placeholder="Artista"]'), 'Artista Completo');
@@ -527,7 +451,7 @@ await page.screenshot({ path: path.join(SHOTS, '7e-spotify-completo.png') });
   const lista = JSON.parse(cloud).albums;
   conflict = JSON.stringify({ albums: [...lista, { ...mk('CCCCCCCCCCCCCCCCCCCCCC', 'Colado', 'Disco Colado') }] });
   patchTries = 0;
-  await page.click('text=+ Añadir disco');
+  await page.click('text=+ Añadir');
   await page.fill('.sheet input[type=url][placeholder^="Opcional"]', 'https://open.spotify.com/album/DDDDDDDDDDDDDDDDDDDDDD');
   await page.waitForFunction(() => document.querySelector('.sheet input[placeholder="Nombre del álbum"]').value !== '');
   await page.fill('.sheet input[placeholder="Nombre del álbum"]', 'Segundo Completo');
@@ -559,47 +483,50 @@ await page.screenshot({ path: path.join(SHOTS, '7e-spotify-completo.png') });
   await page.click('#sync-btn'); await page.waitForTimeout(600);
   assert.equal((await page.$$('#lost-card')).length, 0, 'tras ignorar no debe volver a avisar');
 }
-await page.click('[data-tab=ranking]');
-
-// ---------- Olvidados: artistas / canciones que escuchaste mucho y hace tiempo que no suenan ----------
-await page.click('[data-tab=ranking]');
-await page.click('.seg button:has-text("Olvidados")');
+// ---------- Recordar: artistas / canciones que escuchaste mucho y hace tiempo que no suenan ----------
+await page.click('[data-tab=recordar]');
 await page.waitForSelector('.frow');
-assert.match(await page.textContent('#view'), /Viejo/);                           // 30 reproducciones en enero de 2024
+assert.match(await page.textContent('#view'), /Viejo/);
 assert.ok(!/Nirvana/.test(await page.textContent('.list')), 'lo que suena ahora no es un olvidado');
 // playlist como fuente (fechas de «añadida»)
-await page.click('text=Elegir playlists');
+await page.click('text=Usar también mis playlists');
 await page.waitForSelector('.sheet >> text=playlist 01');
 await page.check('.sheet input[type=checkbox]');
 await page.click('.sheet >> text=Importar las marcadas');
 await page.waitForSelector('.sheet', { state: 'hidden' });
 await page.waitForSelector('.frow:has-text("Artista Perdido")');
-assert.match(await page.textContent('.frow:has-text("Artista Perdido")'), /en playlist/);
-// «Crear playlist» va justo debajo de «Cambiar playlists», dentro de la misma tarjeta y antes de la lista
-await page.evaluate(() => { document.querySelector('#view').scrollTop = 0; });
-{ const pick = await page.locator('.card .btn:has-text("Cambiar playlists")').boundingBox(), make = await page.locator('.card .btn.wide:has-text("Crear playlist")').boundingBox(), row = await page.locator('.frow').first().boundingBox();
-  assert.ok(pick && make && row && make.y > pick.y && make.y < row.y, 'el botón de crear playlist debe estar bajo el de elegir y antes de la lista: ' + JSON.stringify({ pick, make, row })); }
-await page.screenshot({ path: path.join(SHOTS, '7f-olvidados.png') });
-// «No»: se oculta y queda en la lista de excluidos (y se puede volver a incluir)
+await page.screenshot({ path: path.join(SHOTS, '7f-recordar.png') });
+// tocar una fila la desmarca y baja el contador
+{
+  const n0 = Number(await page.textContent('#rd-count'));
+  await page.click('.frow:has-text("Artista Perdido")');
+  assert.equal(Number(await page.textContent('#rd-count')), n0 - 1);
+  await page.click('.frow:has-text("Artista Perdido")');
+  assert.equal(Number(await page.textContent('#rd-count')), n0);
+}
+// «No»: se oculta y queda en la lista de ocultos (y se puede volver a incluir)
 await page.click('.frow:has-text("Viejo") >> text=No');
 await page.waitForFunction(() => !/Viejo/.test(document.querySelector('.list').textContent));
-await page.click('summary:has-text("Artistas excluidos")');
+await page.click('summary:has-text("Artistas ocultos")');
 assert.match(await page.textContent('details.dt'), /Viejo/);
 await page.click('details.dt .chip:has-text("Viejo")');
 await page.waitForSelector('.frow:has-text("Viejo")');
 await page.click('.frow:has-text("Viejo") >> text=No');
-// crear una playlist con lo que se ve
-await page.click('text=Crear playlist con esto');
-await page.waitForSelector('.sheet >> text=Playlist creada');
+// crear una playlist con lo marcado: primero nombre y tamaño
+await page.click('#rd-create');
+await page.waitForSelector('.sheet >> text=Crear en Spotify');
+await page.fill('.sheet input[type=text]', 'Mi prueba');
+await page.click('.sheet >> text=Crear en Spotify');
+await page.waitForSelector('.sheet >> text=Abrir en Spotify');
+assert.match(await page.textContent('.sheet'), /Mi prueba/);
 assert.ok(plAdded.includes('spotify:track:LOST1'), 'las canciones de la playlist usan su uri: ' + plAdded);
 await page.click('.sheet >> text=Cerrar');
 // canciones
-await page.locator('.seg').nth(1).getByText('Canciones', { exact: true }).click();          // el segundo selector es el de Olvidados (el primero es el de las vistas del ranking)
+await page.click('.kind button:has-text("Canciones")');
 await page.waitForSelector('.frow');
 assert.ok(!/Viejo/.test(await page.textContent('.list')), 'sus canciones también quedan ocultas');
 assert.match(await page.textContent('#view'), /Canción Perdida/);
-await page.locator('.seg').nth(1).getByText('Artistas', { exact: true }).click();
-await page.click('.seg button:has-text("Álbumes")');
+await page.click('.kind button:has-text("Artistas")');
 
 // Vuelta de Spotify a una ventana SIN el intento guardado (iPhone: vuelve a Safari, no a la app):
 // debe enseñar "Casi listo" y CONSERVAR el código en la dirección para poder copiarla
@@ -625,14 +552,7 @@ await p3.goto(BASE);
 await p3.click('[data-tab=ajustes]');
 await p3.setInputFiles('input[type=file]', path.join(SHOTS, 'StreamingHistory_music_0.json'));
 await p3.click('text=Importar');
-await p3.waitForSelector('.hero .big');                                     // salta a Estadísticas porque no hay álbumes
-{ const t3 = await p3.textContent('#view'); const m3 = /.{0,60}(NaN|undefined|null).{0,60}/.exec(t3); assert.ok(!m3, 'valores inválidos: «' + (m3 && m3[0]) + '»'); }
-await p3.click('[data-tab=ranking]');
-await p3.click('.seg button:has-text("Artistas")');
-await p3.waitForSelector('.row.static');
-assert.match(await p3.textContent('#view'), /Nirvana/);
-await p3.click('.seg button:has-text("Álbumes")');
-await p3.waitForSelector('text=no trae nombres de álbum');
+await p3.waitForSelector('.title:has-text("Recordar")');
 await ctx3.close();
 
 // Importar zips problemáticos: el mensaje explica la causa y el zip cortado SÍ se importa
