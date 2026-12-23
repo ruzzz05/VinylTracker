@@ -573,3 +573,6 @@ html { background: radial-gradient(#d3d6df 1.2px, transparent 1.3px) 0 0 / 22px 
 
 .srcrow { text-align: center; margin: 2px 0 0; }
 .srcrow:empty { display: none; }
+
+/* App instalada: la pantalla llega hasta arriba (barra de estado negra, texto blanco) y hasta abajo */
+body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: #111; z-index: 60; pointer-events: none; }
