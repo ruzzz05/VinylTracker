@@ -20,8 +20,9 @@ import * as wv from './wishview.js';
 import { concertsView } from './concertsview.js';
 import { trackCover, albumCover, knownCovers } from './covers.js';
 import * as imgcache from './imgcache.js';
+import * as vinyl from './vinyl.js';
 
-const VERSION = '2.1.4';
+const VERSION = '2.2.0';
 // iOS (app instalada): al abrirla, el alto del documento a veces sale ~59 px más corto que la pantalla
 // (el de la barra de estado) y la barra inferior se queda flotando con un hueco debajo.
 // Se usa el alto real de la pantalla para el fondo; el menú se mantiene dentro de la ventana visible. En el navegador normal no se toca nada.
@@ -82,7 +83,7 @@ const state = {
   prices: new Map(),          // key -> { discogs }
   filter: 'todos', search: '', buyMonths: Number(prefs.get('buyMonths', '12')), buyShown: 40,
   vinyl: new Map(), vinylTried: new Set(), vinylRun: 0, vinylProgress: { running: false, done: 0, error: '' },
-  priceProgress: { running: false, done: 0, total: 0, error: '' }, priceTried: new Set(), priceRun: 0, manual: [], cloudAt: 0, cloudError: '', cloudBusy: false, wish: [], buyView: prefs.get('buyView', 'sugeridos'), scanStop: null, wishBusy: false
+  priceProgress: { running: false, done: 0, total: 0, error: '' }, priceTried: new Set(), priceRun: 0, manual: [], edits: {}, cloudAt: 0, cloudError: '', cloudBusy: false, wish: [], buyView: prefs.get('buyView', 'sugeridos'), scanStop: null, wishBusy: false
 };
 
 // Lo que ven las pantallas es lo importado MÁS lo recogido en vivo
@@ -132,6 +133,7 @@ async function loadAll() {
   try { state.base = await collection.loadBase(); } catch (e) { toast('No se pudo leer tu colección de mi-app: ' + e.message, true); }
   state.wish = await store.get('wishlist', []);
   state.manual = await store.get('manual', []);
+  state.edits = (await store.get('edits', {})) || {};
   const ex = await fb.cachedExtras();
   if (ex) { state.extras = ex.albums; state.extrasBad = ex.bad || []; state.extrasLost = ex.lost || []; state.extrasAt = ex.at; }
   state.csvAt = await collection.csvAt();
@@ -160,7 +162,11 @@ function lostCard() {
 }
 
 function rebuildCollection() {
-  state.collection = collection.combine(state.base, state.extras.concat(state.manual));
+  // Ediciones sobre cualquier disco (también los de mi-app): se aplican por su clave original
+  state.collection = collection.combine(state.base, state.extras.concat(state.manual)).map(a => {
+    const ek = C.albumKey(a.artist, a.name), e = state.edits[ek];
+    return e ? { ...a, ...e, tags: e.tags || a.tags, ek, edited: true } : { ...a, ek };
+  });
   state.owned = C.ownedIndex(state.collection);
 }
 
@@ -377,13 +383,36 @@ function sleeveRow(a) {
   const letter = (a.name || a.artist || '?').trim().charAt(0).toUpperCase();
   const ph = () => h('div', { class: 'ph' }, letter);
   const media = a.image ? imgcache.cachedImg(a.image, { onFail: img => img.replaceWith(ph()) }) : ph();
-  const link = safeUrl(a.url);
-  const meta = [a.year, (a.tags && a.tags[0]) ? String(a.tags[0]).toUpperCase() : ''].filter(Boolean).join(' · ');
-  const kids = [h('div', { class: 'sleeve' }, h('div', { class: 'vd', style: 'background:radial-gradient(circle,#888 0 9%,#14141a 10% 30%,#262630 31% 33%,#14141a 34% 100%)' }), h('div', { class: 'sl' }, media)),
-    h('div', { class: 't' }, h('b', null, a.name), h('span', null, a.artist), meta ? h('small', null, meta) : null)];
-  return link !== '#' && !a.manual
-    ? h('a', { class: 'row sleeverow', href: link, target: '_blank', rel: 'noopener' }, ...kids)
-    : h('button', { class: 'row sleeverow', type: 'button', onclick: () => openSheet({ ...a, key: C.albumKey(a.artist, a.name), owned: true, offers: [] }) }, ...kids);
+  // Tocar el disco abre Spotify: el álbum si hay enlace, si no la búsqueda
+  const link = safeUrl(a.url) !== '#' ? safeUrl(a.url) : 'https://open.spotify.com/search/' + encodeURIComponent(a.artist + ' ' + a.name);
+  const meta = [a.year, vinyl.label(a.vinyl).toUpperCase() || (a.tags && a.tags[0] ? String(a.tags[0]).toUpperCase() : '')].filter(Boolean).join(' · ');
+  const row = h('a', { class: 'row sleeverow', href: link, target: '_blank', rel: 'noopener' },
+    h('div', { class: 'sleeve' }, h('div', { class: 'vd', style: 'background:' + vinyl.css(a.vinyl, a.image) }), h('div', { class: 'sl' }, media)),
+    h('div', { class: 't' }, h('b', null, a.name), h('span', null, a.artist), meta ? h('small', null, meta) : null));
+  return swipeToEdit(row, () => addview.openAdd(addCtx, { editing: a }));
+}
+
+// Deslizar a la izquierda deja ver un lápiz para editar; un toque en la fila lo vuelve a cerrar
+let openSwipe = null;
+function swipeToEdit(row, onEdit) {
+  const W = 84;
+  const btn = h('button', { class: 'swedit', type: 'button', 'aria-label': 'Editar', onclick: () => { close(); onEdit(); } },
+    icon('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>'));
+  const wrap = h('div', { class: 'swrap' }, btn, row);
+  let x0 = 0, y0 = 0, base = 0, dx = 0, drag = false, moved = false, id = null, isOpen = false;
+  function close() { isOpen = false; row.style.transition = 'transform .2s ease'; row.style.transform = ''; if (openSwipe === close) openSwipe = null; }
+  const open = () => { if (openSwipe && openSwipe !== close) openSwipe(); isOpen = true; openSwipe = close; row.style.transition = 'transform .2s ease'; row.style.transform = `translateX(${-W}px)`; };
+  row.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button !== 0) return; x0 = e.clientX; y0 = e.clientY; base = isOpen ? -W : 0; dx = base; drag = true; moved = false; id = e.pointerId; row.style.transition = 'none'; });
+  row.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== id) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!moved) { if (Math.abs(my) > 12 && Math.abs(my) > Math.abs(mx)) { drag = false; return; } if (Math.abs(mx) < 10 || Math.abs(mx) < Math.abs(my)) return; moved = true; try { row.setPointerCapture(id); } catch (err) { /* ya capturado */ } }
+    dx = Math.max(-W, Math.min(0, base + mx)); row.style.transform = `translateX(${dx}px)`;
+  });
+  const end = e => { if (!drag || (e && e.pointerId !== id)) return; drag = false; if (moved) { dx < -W / 2 ? open() : close(); } };
+  row.addEventListener('pointerup', end); row.addEventListener('pointercancel', end);
+  row.addEventListener('click', e => { if (moved) { e.stopImmediatePropagation(); e.preventDefault(); moved = false; } else if (isOpen) { e.stopImmediatePropagation(); e.preventDefault(); close(); } }, true);
+  return wrap;
 }
 function tileEl(a) {
   const letter = (a.name || a.artist || '?').trim().charAt(0).toUpperCase();
@@ -488,8 +517,11 @@ const addCtx = {
   addManual: a => { state.manual = [a, ...state.manual]; saveManual(); },
   updateManual: a => { state.manual = state.manual.map(x => (x.id === a.id ? a : x)); saveManual(); },
   removeManual: id => { state.manual = state.manual.filter(x => x.id !== id); saveManual(); },
+  saveEdit: (ek, fields) => { state.edits = { ...state.edits, [ek]: fields }; saveEdits(); },
+  resetEdit: ek => { const o = { ...state.edits }; delete o[ek]; state.edits = o; saveEdits(); },
   addToMiApp: async album => { applyExtras(await fb.addAlbum(album)); rebuildCollection(); render(); }
 };
+function saveEdits() { rebuildCollection(); store.set('edits', state.edits); scheduleCloud('edits'); render(); }
 function saveManual() { rebuildCollection(); store.set('manual', state.manual); scheduleCloud('manual'); if (state.tab === 'coleccion') render(); }
 
 // Vuelve a leer el CSV de mi-app y, con sesión, los discos añadidos en la nube
@@ -655,7 +687,7 @@ function vConcerts() { return concertsView({ state, onSettings: () => go('ajuste
 const saveWish = () => { scheduleCloud('wish'); return store.set('wishlist', state.wish); };
 
 // ---------- Copia en la nube (Firestore de mi-app; solo el dueño) ----------
-const cloudSource = { manual: () => state.manual, wish: () => state.wish, live: () => state.live, history: () => ({ history: state.history, info: state.historyInfo, stats: state.stats }), prefs: () => cloud.collectPrefs() };
+const cloudSource = { manual: () => state.manual, edits: () => state.edits, wish: () => state.wish, live: () => state.live, history: () => ({ history: state.history, info: state.historyInfo, stats: state.stats }), prefs: () => cloud.collectPrefs() };
 const dirty = new Set();
 let cloudTimer;
 function scheduleCloud(...keys) {
@@ -674,6 +706,7 @@ async function cloudPush({ all = false } = {}) {
       if (k === 'history' && !state.stats && !Object.keys(state.history).length) continue;      // nada que subir
       if (k === 'live' && !state.live.entries.length) continue;
       if (k === 'manual' && !state.manual.length && !cloud.localAt('manual')) continue;
+      if (k === 'edits' && !Object.keys(state.edits).length && !cloud.localAt('edits')) continue;
       await cloud.pushKey(k, data);
     }
     state.cloudAt = Date.now();
@@ -690,6 +723,8 @@ async function cloudPull() {
     if (w) { state.wish = cloud.mergeWish(state.wish, w.data); await store.set('wishlist', state.wish); }
     const mn = await cloud.pullKey('manual');
     if (mn && Array.isArray(mn.data) && mn.at > cloud.localAt('manual') && !dirty.has('manual')) { state.manual = mn.data; await store.set('manual', state.manual); rebuildCollection(); }
+    const ed = await cloud.pullKey('edits');
+    if (ed && ed.data && typeof ed.data === 'object' && ed.at > cloud.localAt('edits') && !dirty.has('edits')) { state.edits = ed.data; await store.set('edits', state.edits); rebuildCollection(); }
     const lv = await cloud.pullKey('live');
     if (lv && lv.data && Array.isArray(lv.data.entries)) {
       state.live = { ...L.mergeLive(state.live, lv.data.entries, state.stats ? state.stats.total.lastTs : 0).live, at: state.live.at }; await store.set('live', state.live);
@@ -797,7 +832,7 @@ async function openSheet(r) {
           : d && d.none ? h('p', { class: 'muted' }, 'No hay edición en vinilo en Discogs.')
             : h('button', { class: 'btn sec', id: 'dlook' }, 'Consultar precio')) : null,
       !r.owned ? wv.wishButtons(wishCtx, r, paint) : null,
-      r.manual ? h('div', { class: 'btns' }, h('button', { class: 'btn sec', onclick: () => addview.openAdd(addCtx, { editing: state.manual.find(m => m.id === r.id) || r }) }, 'Editar etiquetas y datos'),
+      r.manual ? h('div', { class: 'btns' }, h('button', { class: 'btn sec', onclick: () => addview.openAdd(addCtx, { editing: state.collection.find(m => m.ek === C.albumKey(r.artist, r.name)) || r }) }, 'Editar etiquetas y datos'),
         h('button', { class: 'btn danger', onclick: () => { if (confirm('¿Quitar este disco de la colección?')) { addCtx.removeManual(r.id); closeSheet(); } } }, 'Quitar')) : null,
       r.tags && r.tags.length ? h('div', { class: 'chips' }, r.tags.map(t => h('span', { class: 'chip' }, t))) : null,
       h('div', { class: 'btns' }, spotifyLink && spotifyLink !== '#' ? h('a', { class: 'btn sec', href: safeUrl(spotifyLink), target: '_blank', rel: 'noopener' }, 'Abrir en Spotify') : null,

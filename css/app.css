@@ -580,3 +580,15 @@ body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: 
 /* Menú flotante: solo iconos */
 .dock button span { display: none !important; }
 .dock button, .dock button[aria-current="page"] { flex: 1; justify-content: center; padding: 0; gap: 0; }
+
+/* Colección: lápiz al deslizar + vinilo */
+.swrap { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); }
+.swrap .row.sleeverow { border-bottom: 0; background: transparent; position: relative; z-index: 1; touch-action: pan-y; }
+.swrap .row.sleeverow { background-color: #fff; background-image: radial-gradient(#d3d6df 1.2px, transparent 1.3px); background-size: 22px 22px; background-attachment: fixed; }
+.swedit { position: absolute; right: 0; top: 0; bottom: 0; width: 84px; border: 0; background: #111; color: #fff; display: grid; place-items: center; cursor: pointer; }
+.swedit svg { width: 24px; height: 24px; }
+.sleeves .vd { background-color: #14141a; }
+.vprev { width: 84px; height: 84px; border-radius: 50%; margin: 6px 0 10px; box-shadow: inset 0 0 0 2px #0002; }
+.swatches { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.swatches .sw { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #0003; cursor: pointer; padding: 0; }
+.swatches .sw[aria-pressed="true"] { box-shadow: 0 0 0 3px #111; }

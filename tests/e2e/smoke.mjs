@@ -325,11 +325,6 @@ await page.fill('input[type=search]', '');
 await page.selectOption('select[aria-label="Filtrar por estilo"]', 'rock');
 assert.equal((await page.$$('.sleeves .sleeverow')).length, 1);          // solo OK Computer (nube) tiene "rock"
 await page.selectOption('select[aria-label="Filtrar por estilo"]', '');
-// Regresión: la ficha de un disco sin enlace (Motomami) no debe enseñar "null"
-await page.click('button.sleeverow');
-await page.waitForSelector('.sheet .panel');
-assert.ok(!/null/.test(await page.textContent('.sheet .panel')), 'la ficha enseña "null"');
-await page.click('.sheet >> text=Cerrar');
 // Disco aleatorio
 await page.click('text=Aleatorio');
 await page.waitForSelector('.sheet .panel h2');
@@ -396,17 +391,31 @@ assert.ok(vt.has('vt-manual') && vt.has('vt-manual-0'), 'los discos manuales deb
 await page.selectOption('select[aria-label="Filtrar por estilo"]', 'favorito');
 assert.equal((await page.$$('.sleeves .sleeverow')).length, 1);
 await page.selectOption('select[aria-label="Filtrar por estilo"]', '');
-// editar etiquetas de un disco manual
-await page.click('.sleeves .sleeverow:has-text("Disco Manual")');
+// editar con el lápiz (el botón queda detrás de la fila, se pulsa por DOM)
+const pencil = n => page.$eval(`.swrap:has(.sleeverow:has-text("${n}")) .swedit`, b => b.click());
+await pencil('Disco Manual');
 await page.waitForSelector('.sheet .panel');
-assert.match(await page.textContent('.sheet .panel'), /jazz/);
-await page.click('.sheet >> text=Editar etiquetas y datos');
 await page.fill('.sheet input[placeholder="rap, trap"]', 'jazz, lofi, vinilo azul');
+await page.click('.sheet .chip:has-text("Transparente")');
+await page.click('.sheet .sw[title="Azul"]');
 await page.click('.sheet >> text=Guardar cambios');
 await page.waitForSelector('.sheet', { state: 'hidden' });
-await page.click('.sleeves .sleeverow:has-text("Disco Manual")');
-assert.match(await page.textContent('.sheet .panel'), /vinilo azul/);
-// quitar
+assert.match(await page.textContent('.sleeves .sleeverow:has-text("Disco Manual")'), /TRANSPARENTE AZUL/);
+// un disco de mi-app (base) también se edita
+await pencil('OK Computer');
+await page.waitForSelector('.sheet .panel');
+await page.fill('.sheet input[placeholder="rap, trap"]', 'rock, edición especial');
+await page.click('.sheet .chip:has-text("Plano")');
+await page.click('.sheet .sw[title="Rojo"]');
+await page.click('.sheet >> text=Guardar cambios');
+await page.waitForSelector('.sheet', { state: 'hidden' });
+assert.match(await page.textContent('.sleeves .sleeverow:has-text("OK Computer")'), /ROJO/);
+await pencil('OK Computer');
+await page.click('.sheet >> text=Restaurar original');
+await page.waitForSelector('.sheet', { state: 'hidden' });
+assert.ok(!/ROJO/.test(await page.textContent('.sleeves .sleeverow:has-text("OK Computer")')));
+// quitar (solo los añadidos a mano)
+await pencil('Disco Manual');
 await page.click('.sheet >> text=Quitar');
 await page.waitForSelector('.sheet', { state: 'hidden' });
 assert.equal((await page.$$('.sleeves .sleeverow:has-text("Disco Manual")')).length, 0);

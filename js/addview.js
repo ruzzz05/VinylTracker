@@ -10,6 +10,7 @@ import * as wv from './wishview.js';
 import * as A from './albuminfo.js';
 import * as covers from './covers.js';
 import { cachedImg } from './imgcache.js';
+import * as V from './vinyl.js';
 
 export function openAdd(ctx, { prefill = null, editing = null } = {}) {
   const st = ctx.state;
@@ -33,9 +34,22 @@ export function openAdd(ctx, { prefill = null, editing = null } = {}) {
   const paintChips = (extra = []) => tagChips.replaceChildren(...[...new Set([...extra, ...C.allTags(st.collection)])].slice(0, 40).map(t => h('button', { class: 'chip', type: 'button', onclick: () => addTag(t) }, t)));
   paintChips();
 
+  // Vinilo: tipo y color
+  let vin = editing ? V.cleanVinyl(editing.vinyl) : null;
+  const vinBox = h('div'), vinPrev = h('div', { class: 'vprev' });
+  const paintVin = () => {
+    vinPrev.style.background = V.css(vin, image.value.trim());
+    vinBox.replaceChildren(
+      h('div', { class: 'chips' }, [['', 'Negro'], ...V.KINDS.filter(k => k[0] !== 'picture' || true).map(k => [k[0], k[1]])].map(([k, l]) =>
+        h('button', { class: 'chip', type: 'button', 'aria-pressed': String(k ? (vin && vin.kind === k) : !vin), onclick: () => {
+          if (!k) vin = null; else vin = { kind: k, color: (vin && vin.color) || (k === 'picture' ? '' : '#c2243d') };
+          paintVin(); } }, l))),
+      !vin || vin.kind === 'picture' ? null : h('div', { class: 'swatches' }, V.COLORS.map(([n, hex]) =>
+        h('button', { class: 'sw', type: 'button', title: n, 'aria-label': n, 'aria-pressed': String(vin.color === hex), style: 'background:' + hex, onclick: () => { vin = { ...vin, color: hex }; paintVin(); } }))));
+  };
   const owner = () => fb.isOwner();
   const toMiApp = () => !editing && owner() && !!C.parseSpotifyAlbum(link.value) && /^https:\/\/\S+$/.test(image.value.trim());
-  const paintDest = () => { dest.textContent = editing ? 'Se actualizará en este dispositivo.' : toMiApp() ? 'Se guardará en tu colección de mi-app (nube).' : 'Se guardará en este dispositivo (y en tu copia de la nube). Para mi-app: enlace de Spotify y portada https.'; };
+  const paintDest = () => { dest.textContent = editing ? 'Se guardará en este dispositivo (y en tu copia de la nube).' : toMiApp() ? 'Se guardará en tu colección de mi-app (nube).' : 'Se guardará en este dispositivo (y en tu copia de la nube). Para mi-app: enlace de Spotify y portada https.'; };
   const paintPreview = () => {
     const u = image.value.trim();
     if (!/^https:\/\/\S+$/.test(u)) { preview.hidden = true; return; }
@@ -114,7 +128,9 @@ export function openAdd(ctx, { prefill = null, editing = null } = {}) {
       if (editing) {
         const r = C.makeManual({ ...base, id: editing.id, now: editing.addedAt });
         if (!r.ok) { say(r.error, true); return; }
-        ctx.updateManual(r.album); ctx.closeSheet(); ctx.toast('Disco actualizado: ' + r.album.name); return;
+        const a = r.album;
+        ctx.saveEdit(editing.ek || C.albumKey(editing.artist, editing.name), { name: a.name, artist: a.artist, year: a.year, tags: a.tags, image: a.image, url: a.url || editing.url || '', vinyl: V.cleanVinyl(vin) });
+        ctx.closeSheet(); ctx.toast('Disco actualizado: ' + a.name); return;
       }
       if (toMiApp()) {
         const r = C.newAlbum({ spotifyUrl: base.spotifyUrl, name: base.name, artist: base.artist, image: base.image, tags: base.tags, year: base.year });
@@ -138,7 +154,7 @@ export function openAdd(ctx, { prefill = null, editing = null } = {}) {
 
   if (editing) { name.value = editing.name; artist.value = editing.artist; year.value = editing.year || ''; tags.value = (editing.tags || []).join(', '); image.value = editing.image || ''; link.value = editing.url || ''; }
   if (prefill) apply(prefill, { force: true });
-  paintPreview(); paintDest();
+  paintPreview(); paintDest(); paintVin();
 
   ctx.showPanel(h('h2', null, editing ? 'Editar disco' : 'Añadir disco'),
     editing ? null : h('div', { class: 'btns', style: 'margin-top:0' },
@@ -148,7 +164,8 @@ export function openAdd(ctx, { prefill = null, editing = null } = {}) {
     field('Año', year),
     field('Estilos (separados por comas)', tags), tagChips,
     field('Portada', image),
+    h('label', null, 'Vinilo'), vinPrev, vinBox,
     h('div', { class: 'btns', style: 'margin-top:0' }, h('button', { class: 'btn sec sm', type: 'button', onclick: findCover }, 'Buscar portada')),
     status, dest,
-    h('div', { class: 'btns' }, save, h('button', { class: 'btn sec', onclick: ctx.closeSheet }, 'Cancelar')));
+    h('div', { class: 'btns' }, save, editing && editing.manual ? h('button', { class: 'btn danger', type: 'button', onclick: () => { if (confirm('¿Quitar este disco de la colección?')) { ctx.removeManual(editing.id); ctx.closeSheet(); } } }, 'Quitar') : null, editing && editing.edited ? h('button', { class: 'btn sec', type: 'button', onclick: () => { ctx.resetEdit(editing.ek); ctx.closeSheet(); ctx.toast('Restaurado el original'); } }, 'Restaurar original') : null, h('button', { class: 'btn sec', onclick: ctx.closeSheet }, 'Cancelar')));
 }
