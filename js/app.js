@@ -17,12 +17,11 @@ import { rediscoverView, preload as preloadRediscover } from './rediscoverview.j
 import * as addinfo from './albuminfo.js';
 import * as cloud from './cloud.js';
 import * as wv from './wishview.js';
-import { concertsView } from './concertsview.js';
 import { trackCover, albumCover, knownCovers } from './covers.js';
 import * as imgcache from './imgcache.js';
 import * as vinyl from './vinyl.js';
 
-const VERSION = '2.2.1';
+const VERSION = '2.3.0';
 // iOS (app instalada): al abrirla, el alto del documento a veces sale ~59 px más corto que la pantalla
 // (el de la barra de estado) y la barra inferior se queda flotando con un hueco debajo.
 // Se usa el alto real de la pantalla para el fondo; el menú se mantiene dentro de la ventana visible. En el navegador normal no se toca nada.
@@ -71,7 +70,7 @@ const coverEl = (a, cls = '') => albumCover(a, known(), cls);
 
 // ---------- estado ----------
 const state = {
-  tab: ({ ranking: 'recordar', stats: 'recordar' })[prefs.get('tab')] || prefs.get('tab', 'recordar'),
+  tab: ({ ranking: 'recordar', stats: 'recordar', conciertos: 'recordar' })[prefs.get('tab')] || prefs.get('tab', 'recordar'),
   months: Number(prefs.get('months', '12')),
   history: {}, apiAlbums: {}, apiAt: 0, historyInfo: null,
   base: [], extras: [], extrasBad: [], extrasLost: [], extrasAt: 0, owned: null, collection: [],
@@ -195,12 +194,12 @@ let quietRender = false;
 const renderQuiet = () => { quietRender = true; try { render(); } finally { quietRender = false; } };
 const tabCost = {};      // lo que tardó la última vez en construirse cada pestaña (ms)
 let paintToken = 0;
-const TITLES = { recordar: 'Recordar', coleccion: 'Colección', comprar: 'Comprar', conciertos: 'Conciertos', ajustes: 'Ajustes' };
+const TITLES = { recordar: 'Recordar', coleccion: 'Colección', comprar: 'Comprar', ajustes: 'Ajustes' };
 function render(opts = {}) {
   const tab = state.tab;
   const paint = () => {
     const t0 = performance.now();
-    const screen = ({ recordar: vRecordar, coleccion: vCollection, comprar: vBuy, conciertos: vConcerts, ajustes: vSettings })[tab]();
+    const screen = ({ recordar: vRecordar, coleccion: vCollection, comprar: vBuy, ajustes: vSettings })[tab]();
     screen.prepend(h('h2', { class: 'title' }, TITLES[tab]));
     view.replaceChildren(screen);
     tabCost[tab] = performance.now() - t0;
@@ -681,7 +680,6 @@ async function fetchPrices(all) {
 }
 
 // ---------- Conciertos ----------
-function vConcerts() { return concertsView({ state, onSettings: () => go('ajustes') }); }
 
 // ---------- Deseos: contexto para las pantallas, guardado y avisos ----------
 const saveWish = () => { scheduleCloud('wish'); return store.set('wishlist', state.wish); };

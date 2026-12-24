@@ -152,7 +152,7 @@ await page.waitForSelector('.vdisc');
 assert.match(await page.textContent('#view'), /Viejo/);
 await page.screenshot({ path: path.join(SHOTS, '2-recordar.png') });
 assert.equal((await page.$$('[data-tab=stats]')).length, 0, 'ya no hay Estadísticas');
-assert.equal((await page.$$('.tabs [data-tab]')).length, 4, 'cuatro pestañas');
+assert.equal((await page.$$('.tabs [data-tab]')).length, 3, 'tres pestañas');
 for (const t of ['coleccion', 'ajustes', 'recordar', 'coleccion', 'recordar']) { await page.click('[data-tab=' + t + ']'); await page.waitForTimeout(150); }
 await page.waitForSelector('.vdisc');
 
@@ -278,24 +278,7 @@ await page.waitForSelector('.row.wrow:has-text("Nevermind")');
 await page.screenshot({ path: path.join(SHOTS, '3d-comprados.png') });
 await page.click('.seg button:has-text("Sugeridos")');
 
-// ---------- Conciertos ----------
-const CONC = path.join(ROOT, '_site/data/concerts.json');
-const ce = (id, date, cc, city, acts) => [id, acts[0] + ' en directo', date, '21:00', 'ok', 'Sala X', city, cc, 'https://tm.example/' + id, acts];
-await page.click('[data-tab=conciertos]');
-await page.waitForSelector('text=Sin datos automáticos');
-writeFileSync(CONC, JSON.stringify({ generated: new Date().toISOString(), countries: ['ES', 'PT'], events: [
-  ce('e2', '2027-04-02', 'PT', 'Lisboa', ['Nirvana']), ce('e1', '2027-03-12', 'ES', 'Madrid', ['Nirvana', 'Foo Fighters']), ce('e0', '2027-03-01', 'ES', 'Bilbao', ['Nirvana Tribute']) ] }));
-await page.click('text=Volver a mirar');
-await page.waitForSelector('.crow');
-assert.equal((await page.$$('.crow')).length, 1, 'por defecto solo España y sin el tributo');
-assert.match(await page.textContent('.crow'), /Madrid/);
-assert.match(await page.textContent('.crow'), /Foo Fighters/);
-await page.selectOption('select[aria-label="País"]', '');
-assert.equal((await page.$$('.crow')).length, 2);
-assert.match(await page.textContent('#view'), /marzo de 2027/i);
-assert.ok(!/NaN|undefined|null/.test(await page.textContent('#view')));
-await page.screenshot({ path: path.join(SHOTS, '3e-conciertos.png') });
-await page.selectOption('select[aria-label="País"]', 'ES');
+assert.equal((await page.$$('[data-tab=conciertos]')).length, 0, 'Conciertos está desactivado');
 
 // Colección: 2 del CSV + 1 de la nube, como pared de portadas
 await page.click('[data-tab=coleccion]');

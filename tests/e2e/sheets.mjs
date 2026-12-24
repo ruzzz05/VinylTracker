@@ -184,9 +184,9 @@ for (const device of ['iPhone 14', 'iPhone SE']) {
   const { ctx, page } = await newPage('iPhone 14');
   await page.waitForTimeout(600);                     // el nombre de la pestaña activa se despliega con una transición
   const labels = await page.$$eval('.dock button', bs => bs.map(b => ({ on: b.getAttribute('aria-current') === 'page', aria: b.getAttribute('aria-label'), svg: !!b.querySelector('svg') })));
-  assert.equal(labels.length, 4); assert.ok(labels.every(l => l.svg && l.aria), 'cada botón del menú lleva icono y nombre accesible');
+  assert.equal(labels.length, 3); assert.ok(labels.every(l => l.svg && l.aria), 'cada botón del menú lleva icono y nombre accesible');
   assert.equal(await page.$$eval('.dock button span', e => e.length), 0, 'el menú es solo iconos');
-  await page.click('[data-tab=conciertos]');
+  await page.click('[data-tab=coleccion]');
   await page.waitForTimeout(1200);
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--tint').trim()), 'rgb(59, 111, 216)', 'las pantallas sin portada vuelven al color base');
   await page.click('[data-tab=comprar]');
