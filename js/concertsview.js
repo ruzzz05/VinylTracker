@@ -124,6 +124,7 @@ export function concertsView({ state, onSettings }) {
       list.replaceChildren(h('div', { class: 'card' }, h('h3', null, 'Sin datos automáticos'),
         h('p', { class: 'muted' }, 'Abre la página de cada artista:'),
         h('ul', { class: 'agenda' }, names.slice(0, 15).map(n => h('li', null, h('div', { class: 'ag' }, h('div', { class: 'i' }, h('b', null, n)),
+          h('a', { class: 'go', href: 'https://www.google.com/search?q=' + encodeURIComponent(n + ' conciertos entradas'), target: '_blank', rel: 'noopener' }, 'Google'),
           h('a', { class: 'go', href: 'https://www.bandsintown.com/artist-search?query=' + encodeURIComponent(n), target: '_blank', rel: 'noopener' }, 'Bandsintown'),
           h('a', { class: 'go', href: 'https://www.songkick.com/search?query=' + encodeURIComponent(n) + '&type=artists', target: '_blank', rel: 'noopener' }, 'Songkick'))))),
         h('button', { class: 'btn sec', onclick: () => { resetConcerts(); rerender(); } }, 'Volver a mirar')));
