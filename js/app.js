@@ -21,7 +21,7 @@ import { trackCover, albumCover, knownCovers } from './covers.js';
 import * as imgcache from './imgcache.js';
 import * as vinyl from './vinyl.js';
 
-const VERSION = '2.3.0';
+const VERSION = '2.4.0';
 // iOS (app instalada): al abrirla, el alto del documento a veces sale ~59 px más corto que la pantalla
 // (el de la barra de estado) y la barra inferior se queda flotando con un hueco debajo.
 // Se usa el alto real de la pantalla para el fondo; el menú se mantiene dentro de la ventana visible. En el navegador normal no se toca nada.
@@ -795,6 +795,34 @@ function closeSheet() {
 }
 const openSheetEl = sheet => { clearTimeout(closeTimer); sheet.classList.remove('closing'); sheet.hidden = false; };
 
+// «Informar de un error»: el emparejamiento automático se equivoca con algunos álbumes. Se busca a mano por el título (solo el título, sin artista) y se elige la edición correcta.
+function reportError(r) {
+  const q = h('input', { type: 'text', maxlength: '120', autocomplete: 'off', value: r.name, 'aria-label': 'Título del álbum o la canción' });
+  const out = h('div'), status = h('p', { class: 'muted', role: 'status' });
+  const done = msg => { toast(msg); state.vinylRun++; closeSheet(); if (state.tab === 'comprar') render(); };
+  const search = async () => {
+    const text = q.value.trim(); if (!text) return;
+    if (!discogs.hasToken()) { status.textContent = 'Añade tu token de Discogs en Ajustes para buscar a mano.'; return; }
+    status.textContent = 'Buscando en Discogs…'; out.replaceChildren();
+    try {
+      const res = (await discogs.searchReleases(text)).slice(0, 12);
+      status.textContent = res.length ? 'Elige la edición correcta.' : 'Sin resultados. Prueba con menos palabras.';
+      out.replaceChildren(...res.map(x => h('button', { class: 'row static', type: 'button', onclick: async () => {
+        await discogs.setFix(r, x);
+        state.vinyl.set(r.key, true); state.prices.delete(r.key);
+        try { state.prices.set(r.key, await discogs.lookup(r, config.currency)); } catch (e) { /* el precio se pedirá luego */ }
+        done('Corregido: ' + x.title);
+      } }, h('div', { class: 't' }, h('b', null, x.title), h('span', null, [x.year, (x.format || []).join(', ')].filter(Boolean).join(' · '))))));
+    } catch (e) { status.textContent = e.message; status.className = 'muted bad'; }
+  };
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(); } });
+  showPanel(h('h2', null, 'Informar de un error'), h('p', { class: 'muted' }, `${r.name} · ${r.artist}`),
+    h('label', null, 'Buscar por título'), q,
+    h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'button', onclick: search }, 'Buscar')), status, out,
+    h('div', { class: 'btns' }, h('button', { class: 'btn danger', type: 'button', onclick: async () => { await discogs.markNoVinyl(r); state.vinyl.set(r.key, false); state.prices.set(r.key, { none: true }); { const o = readHidden(); o[r.key] = [r.artist, r.name]; writeHidden(o); } done('Marcado: no existe en vinilo'); } }, 'No existe en vinilo'),
+      h('button', { class: 'btn sec', type: 'button', onclick: closeSheet }, 'Cerrar')));
+}
+
 async function openSheet(r) {
   const sheet = $('#sheet');
   const body = h('div');
@@ -829,6 +857,7 @@ async function openSheet(r) {
           h('a', { href: safeUrl(d.url), target: '_blank', rel: 'noopener' }, 'Ver en Discogs')]
           : d && d.none ? h('p', { class: 'muted' }, 'No hay edición en vinilo en Discogs.')
             : h('button', { class: 'btn sec', id: 'dlook' }, 'Consultar precio')) : null,
+      !r.owned ? h('div', { class: 'btns' }, h('button', { class: 'btn sec sm', id: 'report', type: 'button', onclick: () => reportError(r) }, '⚠ Informar de un error')) : null,
       !r.owned ? wv.wishButtons(wishCtx, r, paint) : null,
       r.manual ? h('div', { class: 'btns' }, h('button', { class: 'btn sec', onclick: () => addview.openAdd(addCtx, { editing: state.collection.find(m => m.ek === C.albumKey(r.artist, r.name)) || r }) }, 'Editar etiquetas y datos'),
         h('button', { class: 'btn danger', onclick: () => { if (confirm('¿Quitar este disco de la colección?')) { addCtx.removeManual(r.id); closeSheet(); } } }, 'Quitar')) : null,

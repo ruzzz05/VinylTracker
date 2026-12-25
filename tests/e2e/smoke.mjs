@@ -170,6 +170,13 @@ await page.click('#dlook');
 await page.waitForSelector('text=Copia más barata');
 assert.ok(discogsCalls > 0);
 await page.screenshot({ path: path.join(SHOTS, '5-ficha.png') });
+// Informar de un error: busca por título y la edición elegida se guarda
+await page.click('#report');
+await page.waitForSelector('.sheet >> text=Buscar por título');
+await page.evaluate(() => localStorage.setItem('vt.discogs.token', 'tok'));
+await page.fill('.sheet input[aria-label="Título del álbum o la canción"]', 'Nevermind');
+await page.click('.sheet button:text-is("Buscar")');
+await page.waitForFunction(() => /Elige la edición|Sin resultados/.test(document.querySelector('.sheet').textContent));
 await page.click('.sheet >> text=Cerrar');
 
 // «Con precio»: además de las tiendas, se consultan los precios de Discogs (de uno en uno) y salen en la lista
